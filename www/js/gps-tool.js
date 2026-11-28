@@ -869,7 +869,7 @@
             }
             /* ---------- المحرّر (حفظ / تعديل وجهة) ---------- */
             function openEditor(opt2) {
-                S.editor = { id: opt2.id || null, title: opt2.title, name: opt2.name || '', emoji: opt2.emoji || '📍', lat: opt2.lat, lng: opt2.lng, acc: opt2.acc, n: opt2.n };
+                S.editor = { id: opt2.id || null, title: opt2.title, name: opt2.name || '', emoji: opt2.emoji || '📍', lat: opt2.lat, lng: opt2.lng, acc: opt2.acc, n: opt2.n, note: opt2.note || '' };
                 renderEditor();
                 const slot = $('gpsEdSlot');
                 try {
@@ -893,10 +893,12 @@
                     + '<input class="gps-in" id="gpsEdName" maxlength="40" placeholder="اسم المكان (مثال: البيت، الفندق)">'
                     + '<div class="gps-chips">' + ICONS.map(function (i) { return '<button type="button" class="gps-chip' + (i === e.emoji ? ' on' : '') + '" data-ic="' + i + '">' + i + '</button>'; }).join('') + '</div>'
                     + '<div class="gps-grid"><input class="gps-in" id="gpsEdLat" inputmode="decimal" dir="ltr" placeholder="خط العرض"><input class="gps-in" id="gpsEdLng" inputmode="decimal" dir="ltr" placeholder="خط الطول"></div>'
+                    + '<textarea class="gps-in" id="gpsEdNote" maxlength="200" rows="2" placeholder="ملاحظة (اختياري) — مثال: بئر جافة، طريق رملي صعب"></textarea>'
                     + '<div class="gps-row"><button type="button" class="btn btn-ghost" id="gpsEdCancel">إلغاء</button><button type="button" class="btn btn-primary" id="gpsEdOk">حفظ</button></div></div>';
                 $('gpsEdName').value = e.name;
                 $('gpsEdLat').value = e.lat;
                 $('gpsEdLng').value = e.lng;
+                $('gpsEdNote').value = e.note || '';
                 qa(slot, '[data-ic]').forEach(function (b) {
                     b.addEventListener('click', function () {
                         e.emoji = b.getAttribute('data-ic');
@@ -913,6 +915,7 @@
                     return;
                 const name = ($('gpsEdName').value || '').replace(/\s+/g, ' ').trim().slice(0, 40);
                 const la = parseNum($('gpsEdLat').value), lo = parseNum($('gpsEdLng').value);
+                const note = (($('gpsEdNote') && $('gpsEdNote').value) || '').replace(/[ \t]+/g, ' ').trim().slice(0, 200);
                 if (!okLL(la, lo)) {
                     toast('الإحداثيات غير صحيحة — خط العرض بين -90 و90، وخط الطول بين -180 و180');
                     return;
@@ -925,6 +928,7 @@
                     if (d) {
                         d.name = name || d.name;
                         d.emoji = e.emoji;
+                        if (note) d.note = note; else delete d.note;
                         d.lat = la;
                         d.lng = lo;
                         if (acc !== undefined)
@@ -939,6 +943,8 @@
                         return;
                     }
                     const nd = { id: newId(), name: name || (e.emoji === '🚗' ? 'موقف السيارة' : 'وجهة ' + (D.dests.length + 1)), emoji: e.emoji, lat: la, lng: lo, t: Date.now() };
+                    if (note)
+                        nd.note = note;
                     if (acc !== undefined)
                         nd.acc = acc;
                     D.dests.push(nd);
@@ -1316,6 +1322,7 @@
                     + '<small class="gps-dir" data-b="' + esc(d.id) + '">' + (S.pos ? brgTxt(d) : '') + '</small></span></div>'
                     + '<div class="gps-im"><span class="gps-crdt">' + esc(fmtCoord(d.lat, true)) + ', ' + esc(fmtCoord(d.lng, false)) + '</span>'
                     + '<span>' + esc(dateTxt(d.t)) + (fin(d.acc) ? ' · ±' + d.acc + ' م' : '') + '</span></div>'
+                    + (d.note ? '<div class="lx-note">📝 ' + esc(d.note) + '</div>' : '')
                     /* «توجّه» يمرّ لنفس معالج الضغط على البطاقة (pickDest) */
                     + '<div class="gps-acts"><button type="button" class="gps-act gps-goi">🧭 توجّه إليها</button>'
                     + '<button type="button" class="gps-act" data-cp title="نسخ الإحداثيات" aria-label="نسخ الإحداثيات">📋</button>'
@@ -1393,7 +1400,7 @@
                         return;
                     }
                     if (e.target.closest('[data-ed]')) {
-                        openEditor({ id: d.id, title: 'تعديل الوجهة', name: d.name, emoji: d.emoji, lat: d.lat, lng: d.lng, acc: d.acc });
+                        openEditor({ id: d.id, title: 'تعديل الوجهة', name: d.name, emoji: d.emoji, lat: d.lat, lng: d.lng, acc: d.acc, note: d.note });
                         return;
                     }
                     pickDest(id);
@@ -1838,6 +1845,7 @@
                 resetCal: function () { S.off = 0; S.offN = 0; S.offLoaded = true; const D = db(); if (D.opts) delete D.opts.off; persist(); toast('تمت إعادة ضبط معايرة البوصلة — ستُعاير من جديد بعد دقيقة حركة'); },
                 stopNav: function () { db().sel = null; persist(); S.arrived = false; paintBody(); },
                 save: function (kind) { doSave(kind || 'home'); }, repaint: function () { paintBody(); },
+                select: function (id) { db().sel = id; persist(); S.arrived = false; if (S.tab === 'home') paintBody(); },
                 parseLL: parseLL, fmtCoord: fmtCoord };
             window.GBS_API = API;
             function go(tab) { S.tab = tab; paintBody(); try { window.dispatchEvent(new CustomEvent('gbs:tab', { detail: tab })); } catch (e) { } }

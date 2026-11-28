@@ -14,6 +14,9 @@
     function overlay() {
         if ($('confirmBackdrop') && $('confirmBackdrop').classList.contains('active')) return 'confirm';
         if ($('sheetBackdrop') && $('sheetBackdrop').classList.contains('active')) return 'sheet';
+        if ($('lxHello')) return 'hello';
+        if ($('lxAbout')) return 'about';
+        if ($('lxSos')) return 'sos';
         if ($('lxDesert')) return 'desert';
         return null;
     }
@@ -23,6 +26,9 @@
         var o = overlay();
         if (o === 'confirm') { try { window.closeConfirm(false); } catch (e) { $('confirmBackdrop').classList.remove('active'); } return true; }
         if (o === 'sheet') { $('sheetBackdrop').classList.remove('active'); return true; }
+        if (o === 'hello') { if (window.GBS_ABOUT) window.GBS_ABOUT.closeHello(); else $('lxHello').remove(); return true; }
+        if (o === 'about') { if (window.GBS_ABOUT) window.GBS_ABOUT.closeAbout(); else $('lxAbout').remove(); return true; }
+        if (o === 'sos') { if (window.GBS_PLUS) window.GBS_PLUS.closeSos(); else $('lxSos').remove(); return true; }
         if (o === 'desert') { if (window.GBS_EXT) window.GBS_EXT.closeDesert(); return true; }
         if (tab() !== 'home' && api()) { api().go('home'); window.scrollTo(0, 0); return true; }
         return false;

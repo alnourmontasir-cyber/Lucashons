@@ -364,6 +364,7 @@
                 else if (k === 'back') backChooser();
             });
             updHome();
+            try { if (window.GBS_PLUS) GBS_PLUS.home(body); } catch (e) { console.error(e); }
         },
         info: function (body) {
             infoEl = document.createElement('div');
@@ -377,7 +378,7 @@
             });
             infoAt = 0; updInfo();
         },
-        update: function (tab) { if (tab === 'home') updHome(); else if (tab === 'info') updInfo(); if (dEl && ds.eco) updD(); },
+        update: function (tab) { if (tab === 'home') { updHome(); try { if (window.GBS_PLUS) GBS_PLUS.update(); } catch (e) { console.error(e); } } else if (tab === 'info') updInfo(); if (dEl && ds.eco) updD(); },
         openDesert: openDesert, closeDesert: closeDesert, confidence: function () { return confidence(api().live()); }
     };
     window.addEventListener('gbs:pos', function () { if (dEl) updD(); });

@@ -25,7 +25,7 @@
     };
     var cfg = load(); saveCfg();
     function load() {
-        var d = { src: 'osm', custom: '', lat: null, lng: null, z: 13, up: 'north', follow: true, hd: false, mtkey: '' };
+        var d = { src: 'osm', custom: '', lat: null, lng: null, z: 13, up: 'north', follow: true, hd: false, mtkey: '', grid: false, rings: false };
         var o = null;
         try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && typeof o === 'object') Object.assign(d, o); else o = null; } catch (e) { o = null; }
         /* مفتاح MapTiler المدمج بطلب صاحب التطبيق. أول تشغيل بعد التحديث: يُضبط المفتاح وتُختار طبقة القمر الصناعي + الأسماء.
@@ -298,6 +298,7 @@
         /* الرحلة الجارية */
         var T = window.GBS_TRIPS, cur = T && T.current();
         if (cur && cur.pts.length) line(cur.pts, P, '#ffcc33', 4.5 * k);
+        try { plusLayer(P, k, r, cx, cy, zi, rad, api() && api().live()); } catch (e) { }
         /* الوجهات */
         var A = api(), L = A && A.live(), D = A && A.db();
         var sp = T && T.startPt(focusTrip || null);
@@ -361,6 +362,76 @@
         }
         hud(c, zi, missing, shown, L, ts);
         if (again) redraw();
+    }
+    /* ===== طبقات الإضافات: شبكة الإحداثيات، حلقات المسافة، خط السير، مسار متّبَع، إنذار الانحراف ===== */
+    function plusLayer(P, k, r, cx, cy, zi, rad, L) {
+        var X = window.GBS_PLUS;
+        if (cfg.grid) coordGrid(cx, cy, zi, rad, k, r);
+        if (cfg.rings && L && L.fix) {
+            var u = P(L.fix.lat, L.fix.lng), m = mpp(L.fix.lat, zi), lim = rad * 1.1;
+            var cand = [100, 250, 500, 1000, 5000, 10000, 25000, 50000, 100000].filter(function (d) { var px = d / m; return px >= 32 && px <= lim; }).slice(-4);
+            cand.forEach(function (d) {
+                var px = d / m;
+                ctx.save(); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 3.5 * k; ctx.beginPath(); ctx.arc(u[0], u[1], px, 0, 7); ctx.stroke();
+                ctx.strokeStyle = 'rgba(255,226,122,.9)'; ctx.lineWidth = 1.6 * k; ctx.setLineDash([8 * k, 6 * k]); ctx.stroke(); ctx.restore();
+                var a = r - Math.PI / 2; /* الوسم أعلى الحلقة على الشاشة دائمًا */
+                upright([u[0] + Math.cos(a) * px, u[1] + Math.sin(a) * px], k, r, function () { txt(d >= 1000 ? d / 1000 + ' كم' : d + ' م', 0, -7, '#ffe27a'); });
+            });
+        }
+        if (!X) return;
+        var F = X.follow();
+        if (F && F.length > 1) line(F.map(function (q) { return [q.lat, q.lng]; }), P, '#4aa3ff', 3.5 * k);
+        var RT = X.route();
+        if (RT && RT.pts.length) {
+            var q = RT.pts.map(function (o) { return P(o.lat, o.lng); });
+            ctx.save(); ctx.lineJoin = ctx.lineCap = 'round';
+            ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 6 * k; ctx.beginPath(); q.forEach(function (o, i) { i ? ctx.lineTo(o[0], o[1]) : ctx.moveTo(o[0], o[1]); }); ctx.stroke();
+            ctx.strokeStyle = '#d18cff'; ctx.lineWidth = 3 * k; ctx.setLineDash([12 * k, 7 * k]); ctx.stroke(); ctx.setLineDash([]);
+            if (RT.on && RT.idx > 0) { ctx.strokeStyle = '#f2b705'; ctx.lineWidth = 3.5 * k; ctx.beginPath(); ctx.moveTo(q[RT.idx - 1][0], q[RT.idx - 1][1]); ctx.lineTo(q[RT.idx][0], q[RT.idx][1]); ctx.stroke(); }
+            ctx.restore();
+            q.forEach(function (o, i) {
+                var cur = RT.on && i === RT.idx, done = RT.on && i < RT.idx;
+                upright(o, k, r, function () {
+                    ctx.fillStyle = cur ? '#f2b705' : done ? '#6b7690' : '#d18cff'; ctx.strokeStyle = '#140a1f'; ctx.lineWidth = 2.5;
+                    ctx.beginPath(); ctx.arc(0, 0, cur ? 12 : 10, 0, 7); ctx.fill(); ctx.stroke();
+                    ctx.font = '900 12px Tajawal, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#140a1f'; ctx.fillText(String(i + 1), 0, 1);
+                    ctx.textBaseline = 'alphabetic';
+                });
+            });
+        }
+        var O = X.off();
+        if (O && O.on && O.q && L && L.fix) {
+            var a1 = P(L.fix.lat, L.fix.lng), b1 = P(O.q.lat, O.q.lng);
+            ctx.save(); ctx.strokeStyle = '#ff5b4a'; ctx.lineWidth = 3 * k; ctx.setLineDash([6 * k, 6 * k]);
+            ctx.beginPath(); ctx.moveTo(a1[0], a1[1]); ctx.lineTo(b1[0], b1[1]); ctx.stroke(); ctx.restore();
+        }
+    }
+    function txt(t, x, y, col) {
+        ctx.font = '800 12px Tajawal, sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 3.5; ctx.strokeText(t, x, y); ctx.fillStyle = col || '#fff'; ctx.fillText(t, x, y);
+    }
+    function coordGrid(cx, cy, zi, rad, k, r) {
+        var steps = [10, 5, 2, 1, 0.5, 0.25, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001, 0.0005];
+        var m = mpp(latOf(cy, zi), zi) * k, want = m * 170 / 111320, st = steps.find(function (v) { return v <= want; }) || 0.0005;
+        var la0 = latOf(cy + rad, zi), la1 = latOf(cy - rad, zi), lo0 = lngOf(cx - rad, zi), lo1 = lngOf(cx + rad, zi);
+        var dec = st >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(st) - 1e-9));
+        ctx.save(); ctx.beginPath();
+        var xs = [], ys = [];
+        for (var lo = Math.ceil(lo0 / st) * st; lo <= lo1; lo += st) { var x = wx(lo, zi) - cx; xs.push([x, lo]); ctx.moveTo(x, -rad); ctx.lineTo(x, rad); }
+        for (var la = Math.ceil(la0 / st) * st; la <= la1; la += st) { var y = wy(la, zi) - cy; ys.push([y, la]); ctx.moveTo(-rad, y); ctx.lineTo(rad, y); }
+        ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 2.6 * k; ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 1 * k; ctx.stroke(); ctx.restore();
+        /* الوسوم على حافة الشاشة: نحوّل نقطة الحافة إلى إطار الخريطة المدوَّر */
+        var cr = Math.cos(r), sr = Math.sin(r), hw = W / 2 * k, hh = H / 2 * k;
+        function onScreen(mx, my) { var sx = mx * cr + my * sr, sy = -mx * sr + my * cr; return Math.abs(sx) < hw - 6 * k && Math.abs(sy) < hh - 6 * k; }
+        xs.forEach(function (o) { /* خط طول: وسمه قرب أعلى الشاشة */
+            var t = -(hh - 70 * k), my; /* نقطة على الخط x=o[0] تقع على صفّ قرب أعلى الشاشة */
+            if (Math.abs(cr) < 0.2) return; my = (t + o[0] * sr) / cr; if (!onScreen(o[0], my)) return;
+            upright([o[0], my], k, r, function () { txt(o[1].toFixed(dec) + '°', 0, 4, '#fff'); });
+        });
+        ys.forEach(function (o) { /* خط عرض: وسمه قرب يسار الشاشة */
+            var t = -(hw - 34 * k), mx; if (Math.abs(cr) < 0.2) return; mx = (t - o[0] * sr) / cr; if (!onScreen(mx, o[0])) return;
+            upright([mx, o[0]], k, r, function () { txt(o[1].toFixed(dec) + '°', 0, 4, '#fff'); });
+        });
     }
     function line(pts, P, color, w) {
         ctx.save(); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = w + 3 * w / 4.5; ctx.lineJoin = ctx.lineCap = 'round';
@@ -519,6 +590,8 @@
             }
         }
         var mb = host.querySelector('[data-m="meas"]'); if (mb) mb.classList.toggle('on', !!meas);
+        ['grid', 'rings'].forEach(function (g) { var gb = host.querySelector('[data-m="' + g + '"]'); if (gb) gb.classList.toggle('on', !!cfg[g]); });
+        var rbn = host.querySelector('[data-m="route"]'), X = window.GBS_PLUS; if (rbn && X) rbn.classList.toggle('on', !!X.route().on);
     }
     function setT(el, t) { if (el && el.textContent !== t) el.textContent = t; }
     function navTo(p, name) {
@@ -533,9 +606,18 @@
         closeSheet(); toast('حُفظت في الوجهات'); redraw();
     }
     function closeSheet() { var s = document.getElementById('sheetBackdrop'); if (s) s.classList.remove('active'); }
+    function nearDest(p) {
+        var D = api() && api().db(); if (!D) return null;
+        var lim = 28 * mpp(p.lat, cfg.z), best = null;
+        D.dests.forEach(function (d) { if (!fin(d.lat)) return; var m = GEO.geodesic(p.lat, p.lng, d.lat, d.lng).m; if (m <= lim && (!best || m < best.m)) best = { d: d, m: m }; });
+        return best && best.d;
+    }
     function ptSheet(p, title) {
-        var f = fromMe(p);
+        var f = fromMe(p), X = window.GBS_PLUS, nd = nearDest(p);
         var b = sheet(title, '<div class="lx-pt"><b dir="ltr">' + esc(fmtC(p)) + '</b>'
+            + (nd ? '<span class="lx-near">' + esc(nd.emoji + ' قرب وجهتك: ' + nd.name) + '</span>' : '')
+            + (X ? '<span dir="ltr" class="lx-mgrs">MGRS ' + esc(X.toMGRS(p.lat, p.lng)) + '</span>' : '')
+            + (nd && nd.note ? '<span class="lx-note">📝 ' + esc(nd.note) + '</span>' : '')
             + (f ? '<span>من موقعك: ' + esc(f) + '</span>' : '<span>موقعك غير متاح الآن لحساب المسافة</span>') + '</div>'
             + '<div class="lx-ptb">'
             + '<button type="button" class="btn btn-primary" data-p="go">🎯 توجّه إليها</button>'
@@ -543,6 +625,7 @@
             + '<button type="button" class="btn btn-ghost" data-p="copy">📋 نسخ الإحداثيات</button>'
             + '<button type="button" class="btn btn-ghost" data-p="meas">📏 قياس من هنا</button>'
             + '<button type="button" class="btn btn-ghost" data-p="ctr">⊕ توسيط الخريطة هنا</button>'
+            + (X ? '<button type="button" class="btn btn-ghost" data-p="route">🧭 إضافة لخط السير' + (nd ? ' (' + esc(nd.name) + ')' : '') + '</button>' : '')
             + '</div><p class="hint">«توجّه إليها» تجعل السهم في الرئيسية يشير إلى النقطة مباشرة (خط مستقيم وليس طريقًا).</p>');
         b.onclick = function (e) {
             var k = e.target.closest('[data-p]'); if (!k) return;
@@ -552,6 +635,7 @@
                 case 'copy': api().copyCoords(p); break;
                 case 'meas': lp = null; meas = { pts: [p] }; closeSheet(); redraw(); break;
                 case 'ctr': cfg.follow = false; cfg.lat = p.lat; cfg.lng = p.lng; saveCfg(); closeSheet(); redraw(); break;
+                case 'route': lp = null; closeSheet(); X.addPt(nd ? { lat: nd.lat, lng: nd.lng, name: nd.name, emoji: nd.emoji, did: nd.id } : { lat: p.lat, lng: p.lng, name: 'نقطة ' + (X.route().pts.length + 1), emoji: '📍' }); redraw(); break;
             }
         };
     }
@@ -737,6 +821,7 @@
                 + '<button type="button" data-m="dl">⬇️ تنزيل المنطقة</button><button type="button" data-m="trip">〰 المسار</button>'
                 + '<button type="button" data-m="meas">📏 قياس</button><button type="button" data-m="find">🔎 إحداثيات</button>'
                 + '<button type="button" data-m="cov">✅ فحص الحفظ</button><button type="button" data-m="ccopy">📋 نسخ الوسط</button>'
+                + '<button type="button" data-m="route">🧭 خط السير</button><button type="button" data-m="grid">▦ شبكة</button><button type="button" data-m="rings">◎ حلقات</button>'
                 + '</div>'
                 + '<p class="lx-attr"><span id="mpAttr"></span>الخط الأصفر المتقطع = اتجاه مباشر وليس طريقًا. الخريطة للمساعدة فقط؛ البوصلة والسهم يعملان دونها.</p>';
             body.appendChild(host);
@@ -760,6 +845,9 @@
                     case 'find': findSheet(); break;
                     case 'cov': coverage(); break;
                     case 'ccopy': api().copyCoords(center()); break;
+                    case 'route': if (window.GBS_PLUS) GBS_PLUS.routeSheet(); break;
+                    case 'grid': cfg.grid = !cfg.grid; saveCfg(); redraw(); toast(cfg.grid ? 'شبكة الإحداثيات: تعمل' : 'شبكة الإحداثيات: متوقفة'); break;
+                    case 'rings': cfg.rings = !cfg.rings; saveCfg(); redraw(); toast(cfg.rings ? 'حلقات المسافة حول موقعك: تعمل' : 'حلقات المسافة: متوقفة'); break;
                     case 'xgo': navTo(center()); break;
                     case 'xmenu': ptSheet(center(), 'وسط الخريطة'); break;
                     case 'trip': {
