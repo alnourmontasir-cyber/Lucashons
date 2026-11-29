@@ -20,6 +20,7 @@
            لذلك أقصى تكبير 15 (لا نعرض تفاصيل غير موجودة). img = صورة بلا نصوص، فتُجلب بمستوى أدق يناسب دقة الشاشة */
         sat: { name: 'قمر صناعي — Sentinel-2 (دقة 10 م)', url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg', max: 15, img: true, attr: 'EOxCloudless 2024 by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024) · CC BY-NC-SA 4.0', bulk: false },
         topo: { name: 'تضاريس — OpenTopoMap', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', sub: 'abc', max: 17, attr: '© OpenStreetMap · SRTM · OpenTopoMap (CC-BY-SA)', bulk: false },
+        file: { name: '🗂 خريطة من ملف على الهاتف — تعمل بدون إنترنت', url: 'gbsfile://{z}/{x}/{y}', max: 20, file: true, attr: 'ملف خريطة محفوظ على هاتفك' },
         custom: { name: 'مصدر مخصّص (يدعم {r} لبلاطات @2x)', url: '', max: 19, attr: 'مصدر مخصّص', bulk: true },
         none: { name: 'بدون خلفية (شبكة إحداثيات فقط)', url: '', max: 20, attr: '', bulk: false }
     };
@@ -37,7 +38,22 @@
         return d;
     }
     function saveCfg() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) { } }
-    function src() { var s = SRC[cfg.src]; if (cfg.src === 'custom') s = Object.assign({}, s, { url: cfg.custom || '' }); return s; }
+    function src() {
+        var s = SRC[cfg.src];
+        if (cfg.src === 'custom') s = Object.assign({}, s, { url: cfg.custom || '' });
+        if (s.file) { var OM = window.GBS_OFFMAP; s = Object.assign({}, s, { tmax: (OM && OM.maxZoom()) || 18 }); } /* التكبير مسموح حتى 20؛ البلاطات حتى أقصى مستوى في الملف ثم تُكبَّر */
+        return s;
+    }
+    /* ملفات الخرائط (offmap.js): بلاطة من الملف المحفوظ على الهاتف */
+    function fileTile(t) {
+        var OM = window.GBS_OFFMAP;
+        if (!OM) { t.st = 'none'; return Promise.resolve(false); }
+        return (OM.ready() || Promise.resolve()).then(function () { return OM.tileImage(t.z, t.x, t.y); }).then(function (im) {
+            if (im) { setImg(t, im); t.cached = true; t.file = true; return true; }
+            return false;
+        }, function () { return false; });
+    }
+    function fileGone() { mem.forEach(function (t, k) { if (k.indexOf('gbsfile://') === 0 || t.st === 'miss' || t.st === 'none' || t.file) { release(t); mem.delete(k); } }); queue.length = 0; redraw(); }
     function fin(x) { return typeof x === 'number' && isFinite(x); }
     function api() { return window.GBS_API; }
 
@@ -74,7 +90,7 @@
     /* مستوى البلاطات المناسب: أقرب مستوى صحيح؛ وصور الأقمار (أو خيار «فائقة») بمستوى أدق بحسب دقة الشاشة */
     function tileZ(s, z) {
         var boost = s.hi ? (cfg.hd ? Math.log2(Math.max(1, dpr / 2)) : 0) : (!retina(s) && (s.img || cfg.hd)) ? Math.log2(Math.max(1, dpr)) : 0;
-        return Math.max(0, Math.min(s.max, Math.round(z + boost - 0.2)));
+        return Math.max(0, Math.min(s.tmax || s.max, Math.round(z + boost - 0.2)));
     }
     function release(t) { if (t.px) { memPx -= t.px; t.px = 0; } if (t.img && t.img.close) try { t.img.close(); } catch (e) { } t.img = null; }
     function evict() {
@@ -123,7 +139,7 @@
     }
     /* بديل دون اتصال: نفس البلاطة من طبقة أخرى محفوظة سابقًا (مثلًا مناطق تصفحتها على OpenStreetMap قبل تغيير الطبقة) */
     function altFromCache(c, t) {
-        if (!t.base) return Promise.resolve(false);
+        if (!t.base) return fileTile(t).then(function (f) { if (f) t.alt = true; return f; });
         var cands = [];
         Object.keys(SRC).forEach(function (k) {
             if (k === cfg.src || k === 'none') return;
@@ -137,9 +153,10 @@
             if (i >= cands.length) return Promise.resolve(false);
             return c.match(cands[i++]).then(function (h) { return h ? h.blob().then(toImg).then(function (im) { setImg(t, im); t.alt = true; return true; }) : next(); });
         }
-        return next().catch(function () { return false; });
+        return next().catch(function () { return false; }).then(function (ok) { return ok || fileTile(t).then(function (f) { if (f) t.alt = true; return f; }); });
     }
     function fetchTile(u, t) {
+        if (u.indexOf('gbsfile://') === 0) return fileTile(t).then(function (ok) { if (!ok) { t.st = 'none'; t.at = Date.now(); } });
         return cache().then(function (c) {
             return c.match(ck(u)).then(function (hit) {
                 if (hit) return hit.blob().then(toImg).then(function (im) { setImg(t, im); t.cached = true; });
@@ -227,7 +244,7 @@
             }
             prevNone = pt && pt.st === 'none';
         }
-        if (zt + 1 <= s.max) for (var j = 0; j < 4; j++) {
+        if (zt + 1 <= (s.tmax || s.max)) for (var j = 0; j < 4; j++) {
             var ct = peek(s, zt + 1, X * 2 + (j & 1), ty * 2 + (j >> 1));
             if (ct && ct.st === 'ok') { ct.seen = FR; whole(ct, dx + (j & 1) * TS / 2, dy + (j >> 1) * TS / 2, TS / 2, TS / 2); drew = true; }
         }
@@ -517,13 +534,14 @@
         if (bar) { bar.style.width = Math.round(sl / m) + 'px'; bar.setAttribute('data-l', sl >= 1000 ? (sl / 1000) + ' كم' : sl + ' م'); }
         var s = src(), msg = '';
         if (!s.url) msg = 'بدون خلفية: الشبكة والمسار والوجهات فقط';
+        else if (s.file && !(window.GBS_OFFMAP && window.GBS_OFFMAP.count())) msg = 'لا يوجد ملف خريطة بعد — اضغط «الطبقة» ثم «تحميل ملف خريطة»';
         else if (src().key && !cfg.mtkey) msg = 'أدخل مفتاح MapTiler من زر «الطبقة» لعرض هذه الطبقة';
         else if (keyErr === 429 && src().key) msg = 'انتهى الحد المجاني لهذا الشهر في MapTiler — تُعرض البلاطات المحفوظة فقط';
         else if (keyErr && src().key) msg = 'MapTiler رفض المفتاح — تأكد منه في زر «الطبقة»';
         else if (missing) msg = (navigator.onLine ? 'تعذّر تحميل بعض البلاطات' : 'دون اتصال') + ' — المناطق المخطّطة غير منزّلة';
         else if (src().sat && cfg.z >= 18) msg = 'دقة صور الأقمار المتوفرة هنا حوالي 1–2 م: التكبير أكثر يُكبّر الصورة فقط ولا يضيف تفاصيل';
-        else if (ts && ts.alt) msg = 'تُعرض بلاطات محفوظة من طبقة أخرى لهذه المنطقة';
-        else if (!navigator.onLine) msg = 'دون اتصال — تُعرض البلاطات المحفوظة فقط';
+        else if (ts && ts.alt) msg = 'تُعرض بلاطات محفوظة من طبقة أخرى أو من ملف الخريطة لهذه المنطقة';
+        else if (!navigator.onLine) msg = s.file ? 'دون اتصال — الخريطة من الملف المحفوظ على هاتفك' : 'دون اتصال — تُعرض البلاطات المحفوظة فقط';
         set('mpMsg', msg);
         toolsHud(c, L);
         var mm = host && host.querySelector('#mpMsg'); if (mm) mm.hidden = !msg;
@@ -712,17 +730,21 @@
         var s = src();
         var b = sheet('فحص الحفظ للعمل دون إنترنت', '<p class="hint">جارٍ فحص المنطقة الظاهرة…</p>');
         if (!s.url || !tileURL(s, 0, 0, 0)) { b.innerHTML = '<p>هذه الطبقة لا تستخدم بلاطات محفوظة.</p>'; return Promise.resolve(); }
-        if (!cacheOk) { b.innerHTML = '<p>هذا الجهاز لا يدعم حفظ البلاطات.</p>'; return Promise.resolve(); }
+        if (!cacheOk && !s.file) { b.innerHTML = '<p>هذا الجهاز لا يدعم حفظ البلاطات.</p>'; return Promise.resolve(); }
+        var OM = window.GBS_OFFMAP;
+        if (s.file && !(OM && OM.count())) { b.innerHTML = '<p>لا يوجد ملف خريطة محفوظ بعد. افتح «الطبقة» واضغط «تحميل ملف خريطة».</p>'; return Promise.resolve(); }
         var c = center(), z0 = Math.round(cfg.z), levels = [];
         for (var Z = Math.max(2, z0 - 3); Z <= Math.min(s.max, z0 + 2); Z++) levels.push(Z);
         var rows = [];
-        return cache().then(function (cc) {
+        return (s.file ? Promise.resolve(null) : cache()).then(function (cc) {
+            var probe = s.file ? function (u) { var m = u.match(/(\d+)\/(\d+)\/(\d+)$/); return OM.has(+m[1], +m[2], +m[3]).then(function (h) { return h ? 1 : 0; }); }
+                : function (u) { return cc.match(ck(u)).then(function (h) { return h ? 1 : 0; }, function () { return 0; }); };
             return levels.reduce(function (pr, Z) {
                 return pr.then(function () {
                     var zt = tileZ(s, Z), sc = Math.pow(2, Z - zt), n = Math.pow(2, zt), cx = wx(c.lng, zt), cy = wy(c.lat, zt), hw = W / 2 / sc, hh = H / 2 / sc, us = [];
                     for (var y = Math.max(0, Math.floor((cy - hh) / TS)); y <= Math.min(n - 1, Math.floor((cy + hh) / TS)); y++)
                         for (var x = Math.floor((cx - hw) / TS); x <= Math.floor((cx + hw) / TS); x++) us.push(tileURL(s, zt, ((x % n) + n) % n, y));
-                    return Promise.all(us.map(function (u) { return cc.match(ck(u)).then(function (h) { return h ? 1 : 0; }, function () { return 0; }); }))
+                    return Promise.all(us.map(probe))
                         .then(function (r) { rows.push({ Z: Z, ok: r.reduce(function (a, v) { return a + v; }, 0), tot: us.length }); });
                 });
             }, Promise.resolve());
@@ -734,7 +756,7 @@
             });
             var full = rows.filter(function (r) { return r.ok === r.tot; }).map(function (r) { return r.Z; });
             html += '</div><p class="hint">' + (full.length ? 'محفوظة بالكامل في مستويات التكبير: ' + full.join('، ') + '.' : 'المنطقة غير محفوظة بالكامل في أي مستوى.')
-                + ' لحفظ ما ينقص: وأنت متصل، كبّر وصغّر وحرّك الخريطة فوق المنطقة حتى تكتمل النسب، ثم أعد الفحص.</p>'
+                + (s.file ? ' هذه النسب من ملف الخريطة نفسه؛ المستويات الأعلى من أقصى تكبير في الملف تُعرض بتكبير صورة المستوى الأقصى.</p>' : ' لحفظ ما ينقص: وأنت متصل، كبّر وصغّر وحرّك الخريطة فوق المنطقة حتى تكتمل النسب، ثم أعد الفحص.</p>')
                 + '<div class="row"><button type="button" class="btn btn-ghost" id="mpCovAgain">إعادة الفحص</button></div>';
             b.innerHTML = html;
             b.querySelector('#mpCovAgain').onclick = coverage;
@@ -807,8 +829,19 @@
             + '<label class="lx-radio"><input type="radio" name="mphd" value="0"' + (cfg.hd ? '' : ' checked') + '> عادية — نصوص الشوارع بحجم كبير</label>'
             + '<label class="lx-radio"><input type="radio" name="mphd" value="1"' + (cfg.hd ? ' checked' : '') + '> فائقة — تفاصيل أدق بحسب دقة شاشتك (النصوص أصغر، وتُنزَّل بلاطات أكثر)</label>'
             + '<p class="hint">صور القمر الصناعي تُعرض دائمًا بالدقة الأعلى المناسبة لشاشتك.</p></div>'
+            + (window.GBS_OFFMAP ? window.GBS_OFFMAP.section() : '')
             + '<p class="hint">ملاحظة: بيانات الطرق والتضاريس في كثير من مناطق السودان والصحراء ناقصة أو غير موجودة. غياب طريق على الخريطة لا يعني عدم وجوده، ووجوده لا يعني أنه صالح.</p>'
             + '<div class="row"><button type="button" class="btn btn-ghost" id="mpClear">مسح البلاطات المحفوظة</button></div><p class="hint" id="mpCnt"></p>');
+        if (window.GBS_OFFMAP) window.GBS_OFFMAP.bind(b, {
+            added: function (i) {
+                fileGone();
+                cfg.src = 'file'; var rb = b.querySelector('input[name="mpsrc"][value="file"]'); if (rb) rb.checked = true; b.querySelector('#mpCust').hidden = true;
+                saveCfg(); if (i.bounds) { var c0 = center(), B = i.bounds; if (!(c0.lng >= B[0] && c0.lng <= B[2] && c0.lat >= B[1] && c0.lat <= B[3])) { cfg.follow = false; fitBox(B[1], B[3], B[0], B[2]); } }
+                redraw();
+            },
+            changed: function () { fileGone(); },
+            fit: function (B) { closeSheet(); touched(); cfg.follow = false; fitBox(B[1], B[3], B[0], B[2]); redraw(); }
+        });
         b.addEventListener('change', function (e) {
             if (e.target.name === 'mpsrc') { cfg.src = e.target.value; b.querySelector('#mpCust').hidden = cfg.src !== 'custom'; queue.length = 0; saveCfg(); redraw(); }
             if (e.target.name === 'mphd') { cfg.hd = e.target.value === '1'; queue.length = 0; saveCfg(); redraw(); }
