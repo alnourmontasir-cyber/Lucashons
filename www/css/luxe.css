@@ -911,3 +911,12 @@ html.ab-lock,html.ab-lock body{overflow:hidden}
 .px-nav{display:flex;flex-direction:column;gap:8px;margin:8px 0}.px-nav:has(> [hidden]:only-child){margin:0}
 #gpsBody:has(> .gps-panel)>.px-nav{order:3}
 .px-nav:not(:has(> :not([hidden]))){display:none}
+
+/* ===== v13: شريط أزرار الخريطة المضغوط ===== */
+.lx-mapwrap{height:calc(100dvh - 205px - var(--lx-nav-h))}
+.lx-mbar{grid-template-columns:repeat(10,1fr);gap:5px;margin-top:6px}
+.lx-mbar button{grid-column:span 2;min-height:36px;padding:2px 3px;border-radius:10px;font-size:11px;line-height:1.15}
+.lx-mbar .lx-mb-route{grid-column:span 6;min-height:46px;font-size:15px;font-weight:900;border-radius:13px;color:var(--lx-gold-hi);border-color:var(--lx-gold-line)}
+.lx-mbar .lx-mb-save{grid-column:span 4;min-height:46px;font-size:13px;border-radius:13px}
+.lx-mbar .lx-mb-route.on{color:#1a1200}
+.lx-attr{font-size:10.5px;line-height:1.5}
