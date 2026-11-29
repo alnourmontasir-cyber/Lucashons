@@ -410,11 +410,11 @@
                 /* الطريق: خط متصل عريض */
                 if (lg && road1 > road0) {
                     path(road0, road1); ctx.setLineDash([]);
-                    ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = (cur ? 9 : 7) * k; ctx.stroke();
-                    ctx.strokeStyle = col; ctx.lineWidth = (cur ? 5.5 : 4) * k; ctx.stroke();
+                    ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = (cur ? 6 : 5) * k; ctx.stroke();
+                    ctx.strokeStyle = col; ctx.lineWidth = (cur ? 3.4 : 2.6) * k; ctx.stroke();
                 }
                 /* وصلات بلا طريق: متقطعة */
-                var dash = function (a0, a1) { path(a0, a1); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 5.5 * k; ctx.setLineDash([]); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 2.6 * k; ctx.setLineDash([10 * k, 7 * k]); ctx.stroke(); ctx.setLineDash([]); };
+                var dash = function (a0, a1) { path(a0, a1); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 4.5 * k; ctx.setLineDash([]); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 2.2 * k; ctx.setLineDash([10 * k, 7 * k]); ctx.stroke(); ctx.setLineDash([]); };
                 if (!lg) dash(0, 1);
                 else { if (lg.cs) dash(0, 1); if (lg.ce) dash(n - 2, n - 1); }
             }
@@ -548,6 +548,7 @@
     function animZoom(to) { to = clampZ(Math.round(to)); if (Math.abs(to - cfg.z) < 0.01) { cfg.z = to; zAnim = null; saveCfg(); redraw(); return; } zAnim = { from: cfg.z, to: to, t0: performance.now() }; redraw(); }
     function bindCanvas() {
         cv.addEventListener('pointerdown', function (e) {
+            lastTouch = Date.now();
             try { cv.setPointerCapture(e.pointerId); } catch (er) { } ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
             if (ptrs.size === 2) { var a = Array.from(ptrs.values()); pinch = { d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), z: cfg.z }; }
             if (ptrs.size === 1) {
@@ -628,6 +629,8 @@
     function setT(el, t) { if (el && el.textContent !== t) el.textContent = t; }
     function navTo(p, name) {
         var A = api(); if (!A) return;
+        /* «توجّه» = خط سير على الطرق إلى النقطة (يظهر على الخريطة والرئيسية)، ونبقى في الخريطة للمتابعة */
+        if (window.GBS_PLUS && window.GBS_PLUS.goTo) { closeSheet(); window.GBS_PLUS.goTo({ lat: p.lat, lng: p.lng, name: name || 'نقطة من الخريطة', emoji: '🎯' }); redraw(); return; }
         var d = A.upsertDest({ id: 'gbs-mappt', name: name || 'نقطة من الخريطة', emoji: '🎯', lat: p.lat, lng: p.lng });
         closeSheet(); A.pickDest(d.id); toast('السهم الآن يشير إلى النقطة');
     }
@@ -831,6 +834,15 @@
         saveCfg(); redraw();
     }
 
+    /* أثناء خط السير: إن خرج السهم من الشاشة (أو مرّت 10 ث دون لمس بعد تحريك الخريطة) تعود الخريطة لتتبعه تلقائيًا */
+    var lastTouch = 0;
+    function autoFollow() {
+        var X = window.GBS_PLUS, L = api() && api().live();
+        if (cfg.follow || meas || lp || !X || !X.route().on || !L || !L.fix || !host || !host.isConnected) return;
+        var idle = Date.now() - lastTouch, z = cfg.z;
+        var dx = wx(L.fix.lng, z) - wx(cfg.lng, z), dy = wy(L.fix.lat, z) - wy(cfg.lat, z), lim = Math.min(W, H) / 2 * 0.85;
+        if ((Math.sqrt(dx * dx + dy * dy) > lim && idle > 2500) || idle > 10000) { cfg.follow = true; saveCfg(); }
+    }
     window.GBS_MAP = {
         navFollow: function () { cfg.follow = true; if (cfg.z < 15) cfg.z = 16; saveCfg(); redraw(); },
         render: function (body) {
@@ -850,11 +862,11 @@
                 + '<div class="lx-mbot"><span id="mpScale" class="lx-scale"></span><span id="mpMsg" hidden></span></div>'
                 + '<div id="mpDl" class="lx-mdl" hidden></div></div>'
                 + '<div class="lx-mbar">'
-                + '<button type="button" data-m="layers">🗺 الطبقة</button><button type="button" data-m="save">📍 حفظ المركز</button>'
-                + '<button type="button" data-m="dl">⬇️ تنزيل المنطقة</button><button type="button" data-m="trip">〰 المسار</button>'
+                + '<button type="button" data-m="route" class="lx-mb-route">🧭 خط السير</button><button type="button" data-m="save" class="lx-mb-save">📍 حفظ المركز</button>'
+                + '<button type="button" data-m="layers">🗺 الطبقة</button><button type="button" data-m="dl">⬇️ تنزيل</button><button type="button" data-m="trip">〰 المسار</button>'
                 + '<button type="button" data-m="meas">📏 قياس</button><button type="button" data-m="find">🔎 إحداثيات</button>'
-                + '<button type="button" data-m="cov">✅ فحص الحفظ</button><button type="button" data-m="ccopy">📋 نسخ الوسط</button>'
-                + '<button type="button" data-m="route">🧭 خط السير</button><button type="button" data-m="grid">▦ شبكة</button><button type="button" data-m="rings">◎ حلقات</button>'
+                + '<button type="button" data-m="cov">✅ فحص الحفظ</button><button type="button" data-m="ccopy">📋 نسخ</button>'
+                + '<button type="button" data-m="grid">▦ شبكة</button><button type="button" data-m="rings">◎ حلقات</button>'
                 + '</div>'
                 + '<p class="lx-attr"><span id="mpAttr"></span>الخط الأصفر المتقطع = اتجاه مباشر وليس طريقًا. الخريطة للمساعدة فقط؛ البوصلة والسهم يعملان دونها.</p>';
             body.appendChild(host);
@@ -902,7 +914,7 @@
             rotTimer = setInterval(function () { if (!cv || !cv.isConnected) { clearInterval(rotTimer); window.removeEventListener('resize', resize); return; } if (cfg.up === 'head') redraw(); }, 150);
             redraw();
         },
-        update: function () { redraw(); },
+        update: function () { autoFollow(); redraw(); },
         focus: function (k, t) { pendingFocus = { k: k, t: t }; },
         tileCount: tileCount,
         _proj: { wx: wx, wy: wy, latOf: latOf, lngOf: lngOf },

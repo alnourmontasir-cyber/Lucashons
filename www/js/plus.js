@@ -95,12 +95,23 @@
     function routeStart() {
         if (!R.pts.length) { toast('أضف نقطة واحدة على الأقل'); return; }
         var m = me(); R.on = true; R.idx = 0; R.s = m ? { lat: m.lat, lng: m.lng } : null; R.geo = null; saveR(); offReset(); routeTarget(true);
-        toast('بدأ خط السير — النقطة 1/' + R.pts.length + ': ' + R.pts[0].name);
+        toast(R.quick ? '🎯 التوجه إلى ' + R.pts[0].name + ' — يُحسب الطريق على الشوارع' : 'بدأ خط السير — النقطة 1/' + R.pts.length + ': ' + R.pts[0].name);
         var M = window.GBS_MAP; if (M && M.navFollow) M.navFollow();
+        roadGen++; roadBusy = false;
         refresh(); roadCalc(0);
     }
+    /* «توجّه» إلى نقطة: خط سير سريع بنقطة واحدة؛ يُحفظ خط السير المخطط ويعود بعد الانتهاء */
+    function goTo(p) {
+        if (!me() && !R.s) toast('بانتظار إشارة GPS لحساب الطريق…');
+        if (!R.quick) R.plan = R.pts.length ? { pts: R.pts.slice(), rad: R.rad } : null;
+        R.pts = [{ lat: +(+p.lat).toFixed(6), lng: +(+p.lng).toFixed(6), name: String(p.name || 'نقطة').slice(0, 40), emoji: p.emoji || '🎯' }];
+        R.quick = true; R.on = false; saveR();
+        routeStart();
+    }
     function routeStop(msg) {
-        R.on = false; saveR(); offReset();
+        R.on = false; roadGen++; roadBusy = false; roadMsg = '';
+        if (R.quick) { R.pts = R.plan ? R.plan.pts : []; R.quick = false; R.plan = null; R.geo = null; R.idx = 0; }
+        saveR(); offReset();
         var A = api(); if (A) { var D = A.db(); if (D.sel === 'gbs-route') { D.sel = null; A.persist(); } D.dests = D.dests.filter(function (d) { return d.id !== 'gbs-route'; }); A.persist(); if (A.tab() === 'home') A.repaint(); }
         if (msg) toast(msg); refresh();
     }
@@ -124,7 +135,7 @@
        يُحسب مرة واحدة عبر الإنترنت من خادم التوجيه المجاني لـ OpenStreetMap (FOSSGIS):
        Valhalla بملف السيارة مع تفضيل الطرق الترابية واختيار الأقصر، ثم OSRM احتياطًا.
        النتيجة تُحفظ على الهاتف وتعمل بعدها دون إنترنت. حين لا يوجد طريق قريب يوصل خط مستقيم (يُرسم متقطعًا). */
-    var roadBusy = false, roadMsg = '';
+    var roadBusy = false, roadMsg = '', roadGen = 0;
     function legOf(i) { var g = R.geo, l = g && g.legs && g.legs[i]; if (!l || !l.p || l.p.length < 2) return null; if (!l.cum) prep(l); return l; }
     function prep(l) { var c = [0]; for (var i = 1; i < l.p.length; i++) c.push(c[i - 1] + G(l.p[i - 1], l.p[i]).m); l.cum = c; l.len = c[c.length - 1]; }
     function dec6(str) {
@@ -190,12 +201,14 @@
         var start = fromMe ? me() : (from === 0 ? R.s : R.pts[from - 1]);
         if (!R.geo || !Array.isArray(R.geo.legs)) R.geo = { legs: [] };
         roadBusy = true; roadMsg = '⏳ يُحسب الطريق على الشوارع…'; refresh();
-        var i = from, a = start, okN = 0, failN = 0, det = 0;
+        var i = from, a = start, okN = 0, failN = 0, det = 0, gen = roadGen;
         function next() {
+            if (gen !== roadGen) return; /* بدأ خط سير جديد: أُلغي هذا الحساب */
             if (!R.on || i >= R.pts.length) return finish();
             var b = R.pts[i];
             if (!a) { R.geo.legs[i] = null; a = b; i++; return next(); }
             leg(a, b).then(function (l) {
+                if (gen !== roadGen) return;
                 if (l) { okN++; if (l.detour) det++; } else failN++;
                 R.geo.legs[i] = l; a = b; i++;
                 saveR(); refresh();
@@ -203,7 +216,7 @@
             });
         }
         function finish() {
-            roadBusy = false; R.geo.at = Date.now(); saveR(); folPts = null; offReset();
+            roadBusy = false; if (!R.on || !R.geo) { refresh(); return; } R.geo.at = Date.now(); saveR(); folPts = null; offReset();
             roadMsg = okN && !failN ? '' : okN ? 'بعض المقاطع بلا طريق معروف — رُسمت مستقيمة (متقطعة)' : 'تعذّر حساب الطريق — خطوط مستقيمة';
             toast(okN ? '🛣 حُسب خط السير على الطرق' + (det ? ' (يوجد التفاف كبير في ' + det + ' مقطع)' : '') : '⚠ تعذّر الوصول لخادم الطرق — يُستعمل الخط المستقيم');
             refresh();
@@ -578,7 +591,7 @@
     });
     window.GBS_PLUS = {
         home: home, update: update,
-        route: function () { return R; }, legOf: legOf, navInfo: navInfo, roadAhead: roadAhead, roadCalc: roadCalc, dec6: dec6, roadBusy: function () { return roadBusy; }, addPt: addPt, routeSheet: routeSheet, routeStart: routeStart, routeStop: routeStop, routeStep: routeStep, routeLeft: routeLeft,
+        route: function () { return R; }, goTo: goTo, legOf: legOf, navInfo: navInfo, roadAhead: roadAhead, roadCalc: roadCalc, dec6: dec6, roadBusy: function () { return roadBusy; }, addPt: addPt, routeSheet: routeSheet, routeStart: routeStart, routeStop: routeStop, routeStep: routeStep, routeLeft: routeLeft,
         follow: function () { return FOL ? folLine() : null; }, off: function () { return off; }, offCfg: function () { return OFF; },
         openSos: openSos, closeSos: closeSos, sosOpen: function () { return !!sosEl; }, sosText: function () { var s = sosPos(); return s ? sosText(s) : ''; },
         toUTM: toUTM, fmtUTM: fmtUTM, toMGRS: toMGRS, sunTimes: sunTimes, sunInfo: sunInfo, qibla: qibla, nearest: nearest, dms: dms, bat: function () { return bat; }
