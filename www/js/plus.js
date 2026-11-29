@@ -176,9 +176,12 @@
         });
     }
     /* الرئيسي: أقصر طريق مع السماح الكامل بالطرق الترابية + بدائل يقترحها الخادم */
-    function valhalla(a, b) { return vq(a, b, { use_tracks: 1, shortest: true, exclude_unpaved: false }, 2); }
+    function valhalla(a, b) { return vq(a, b, { use_tracks: 1, shortest: true, exclude_unpaved: false, use_ferry: 0 }, 3); }
     /* اقتراح إضافي يفضّل الطرق الترابية والصغيرة ويتجنب الطرق السريعة */
-    function valhallaDirt(a, b) { return vq(a, b, { use_tracks: 1, use_highways: 0, use_living_streets: 1, exclude_unpaved: false }, 0); }
+    function valhallaDirt(a, b) { return vq(a, b, { use_tracks: 1, use_highways: 0, use_living_streets: 1, exclude_unpaved: false, use_ferry: 0 }, 0); }
+    /* اقتراح «آمن»: يفضّل الطرق الرئيسية المعروفة ويقلّل المسارات الترابية الضعيفة */
+    function valhallaSafe(a, b) { return vq(a, b, { use_tracks: 0.2, use_highways: 1, use_living_streets: 0.3, use_ferry: 0 }, 0); }
+    var ALT_MAX = 4;
     function osrm(a, b) {
         return httpGet(OSRM + a.lng.toFixed(6) + ',' + a.lat.toFixed(6) + ';' + b.lng.toFixed(6) + ',' + b.lat.toFixed(6) + '?overview=full&geometries=polyline6&steps=false&alternatives=2').then(function (d) {
             var rs = d && d.code === 'Ok' && d.routes; if (!rs || !rs[0] || !rs[0].geometry) throw new Error('no route');
@@ -208,12 +211,22 @@
             /* طريق أطول من 4 أضعاف الخط المباشر (ولأكثر من 3 كم) = التفاف كبير؛ نحتفظ به لكن ننبّه */
             l.detour = l.len > dir * 4 && l.len - dir > 3000;
             l.alts = [];
-            var add = function (pp) { var x = shape(a, b, pp); if (same(x, l) || l.alts.some(function (y) { return same(x, y); })) return; if (l.alts.length < 3) l.alts.push({ p: x.p, cs: x.cs, ce: x.ce, len: x.len }); };
+            /* البدائل الآمنة فقط: طرق مسجّلة في الخريطة، دون عبّارات، وليست التفافًا كبيرًا (أطول من 1.6× وبأكثر من 2 كم)،
+               والوصلة المستقيمة (خارج الطرق) في أولها وآخرها لا تزيد عن وصلة الرئيسي بأكثر من 500 م (أو 1.5 كم) */
+            var offR = function (x) { var o = 0; if (x.cs) o += G(x.p[0], x.p[1]).m; if (x.ce) o += G(x.p[x.p.length - 2], x.p[x.p.length - 1]).m; return o; };
+            var mainOff = offR(l);
+            var safe = function (x) {
+                if (x.len > l.len * 1.6 && x.len - l.len > 2000) return false;
+                return offR(x) <= Math.max(1500, mainOff + 500);
+            };
+            var add = function (pp) { if (!pp || pp.length < 2) return; var x = shape(a, b, pp); if (!safe(x) || same(x, l) || l.alts.some(function (y) { return same(x, y); })) return; if (l.alts.length < ALT_MAX) l.alts.push({ p: x.p, cs: x.cs, ce: x.ce, len: x.len }); };
             r.ps.slice(1).forEach(add);
             if (r.src !== 'v') return l;
-            /* اقتراح ترابي إضافي (طلب ثانٍ بعد ثانية احترامًا لحد الخادم) */
-            return new Promise(function (res) { setTimeout(res, 1100); }).then(function () { return valhallaDirt(a, b); })
-                .then(function (ps) { add(ps[0]); return l; }, function () { return l; });
+            /* اقتراحان إضافيان (ترابي ثم رئيسي آمن)، كل طلب بعد ثانية احترامًا لحد الخادم */
+            var wait = function () { return new Promise(function (res) { setTimeout(res, 1100); }); };
+            return wait().then(function () { return valhallaDirt(a, b); }).then(function (ps) { add(ps[0]); }, function () { })
+                .then(wait).then(function () { return valhallaSafe(a, b); }).then(function (ps) { add(ps[0]); }, function () { })
+                .then(function () { return l; });
         }, function () { return null; });
     }
     /* تبسيط بسيط للنقاط المتقاربة جدًا (أقل من 4 م) لتخفيف الحفظ والرسم */
@@ -269,7 +282,7 @@
     function altLabel(a, lg) { var df = a.len - lg.len; return fmtD(a.len) + (Math.abs(df) < 50 ? ' (نفس الطول تقريبًا)' : df < 0 ? ' · أقصر بـ ' + fmtD(-df) : ' · أطول بـ ' + fmtD(df)); }
     function altSheet() {
         var lg = R.on && legOf(R.idx), A = alts(); if (!lg) return;
-        var html = '<p class="hint">الطريق الرئيسي (اللون الذهبي) هو أقصر طريق مسجّل. هذه اقتراحات أخرى — منها طرق ترابية — مرسومة بخط رفيع أزرق. عاين أي واحد على الخريطة ثم قرّر.</p>'
+        var html = '<p class="hint">الطريق الرئيسي (اللون الذهبي) هو أقصر طريق مسجّل. هذه طرق قريبة آمنة (مسجّلة في الخريطة، دون التفاف كبير) — منها ترابية — مرسومة بخط رفيع أزرق. إن سلكت أحدها بنفسك يصبح هو خط السير تلقائيًا.</p>'
             + '<div class="px-alt main"><b>🟡 الطريق الحالي</b><span>' + fmtD(lg.len) + '</span></div>'
             + (A.length ? A.map(function (a, i) {
                 return '<div class="px-alt"><b>🔵 بديل ' + (i + 1) + '</b><span>' + esc(altLabel(a, lg)) + '</span>'
@@ -289,13 +302,14 @@
         refresh();
     }
     function endPreview() { pvw = null; refresh(); }
-    function useAlt(i) {
+    function useAlt(i, auto) {
         var lg = legOf(R.idx), a = lg && lg.alts && lg.alts[i]; if (!a) return;
         var old = { p: lg.p, cs: lg.cs, ce: lg.ce, len: lg.len };
         lg.p = a.p; lg.cs = a.cs; lg.ce = a.ce; lg.cum = null; prep(lg); lg.detour = false;
         lg.alts[i] = old; pvw = null; folPts = null; offReset(); saveR();
-        toast('✓ صار البديل هو خط السير (' + fmtD(lg.len) + ')');
-        var M = window.GBS_MAP; if (M && M.navFollow) M.navFollow();
+        toast(auto ? '🛤 سلكت طريقًا بديلًا — صار هو خط السير (' + fmtD(lg.len) + ')' : '✓ صار البديل هو خط السير (' + fmtD(lg.len) + ')');
+        if (auto) vib(150);
+        var M = window.GBS_MAP; if (M && M.navFollow && !auto) M.navFollow();
         refresh();
     }
     function previewInfo() {
@@ -366,7 +380,20 @@
             });
         } catch (e) { }
     }
+    /* سلكت طريقًا بديلًا بنفسك؟ بعد قراءتين متتاليتين عليه (≤ 45 م) وأنت بعيد عن الرئيسي (> 70 م)
+       يصبح هو خط السير تلقائيًا دون إنذار انحراف */
+    var altHit = { i: -1, n: 0 };
+    function altAuto(m, dMain) {
+        if (!R.on || dMain <= 70) { altHit.n = 0; return false; }
+        var A = alts(), bi = -1, bd = 45;
+        for (var i = 0; i < A.length; i++) { var q = nearest(m, A[i].p); if (q && q.d < bd) { bd = q.d; bi = i; } }
+        if (bi < 0) { altHit.n = 0; return false; }
+        altHit.n = altHit.i === bi ? altHit.n + 1 : 1; altHit.i = bi;
+        if (altHit.n < 2) return false;
+        altHit.n = 0; useAlt(bi, true); return true;
+    }
     function offOnPos(m) {
+        if (m && R.on && !(m.acc > 60)) { var l0 = refLine(), n0 = l0 && nearest(m, l0); if (n0) altAuto(m, n0.d); }
         if (!OFF.on || !m) { if (off.on) { offReset(); refresh(); } return; }
         var line = refLine(); if (!line) { if (off.on) { offReset(); refresh(); } return; }
         var thr = OFF.thr || 150;
@@ -480,7 +507,7 @@
                 }
                 var lg0 = legOf(R.idx), mt = roadMsg || (lg0 && lg0.detour ? '⚠ الطريق لهذه النقطة فيه التفاف كبير مقارنة بالخط المباشر' : '') || (R.on && !lg0 && !roadBusy ? 'خط مستقيم — اضغط «احسب الطريق» لرسمه على الشوارع' : '');
                 var me2 = $('pxRtM'); if (me2) { me2.hidden = !mt; set2(me2, mt); }
-                var nA = alts().length, ab = $('pxAlts'); if (ab) { ab.hidden = !nA; set2(ab, '🛤 ' + nA + (nA === 1 ? ' طريق بديل' : ' طرق بديلة') + ' (ترابية/أقصر) — اضغط للمعاينة'); }
+                var nA = alts().length, ab = $('pxAlts'); if (ab) { ab.hidden = !nA; set2(ab, '🛤 ' + nA + (nA === 1 ? ' طريق بديل قريب' : ' طرق بديلة قريبة') + ' على الخريطة — اضغط للمعاينة'); }
                 var rbb = r.querySelector('[data-px="road"]'); if (rbb) { rbb.disabled = roadBusy; set2(rbb, roadBusy ? '⏳ جارٍ…' : '🛣 احسب الطريق'); }
                 var pv = r.querySelector('[data-px="prev"]'); if (pv) pv.disabled = R.idx === 0;
                 var nx = r.querySelector('[data-px="next"]'); if (nx) set2(nx, R.idx === R.pts.length - 1 ? 'إنهاء' : 'التالية');

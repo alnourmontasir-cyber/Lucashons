@@ -539,7 +539,7 @@
         var XA = window.GBS_PLUS, ae = host && host.querySelector('#mpAlt');
         if (ae && XA) {
             var PVI = XA.previewInfo(), nA = XA.alts().length;
-            ae.hidden = !(PVI || nA);
+            ae.hidden = !PVI; /* الطرق البديلة تُرسم تلقائيًا؛ الشريط يظهر فقط أثناء المعاينة */
             ae.classList.toggle('pv', !!PVI);
             if (PVI) set('mpAltT', PVI.t); else if (nA) set('mpAltT', '🛤 ' + nA + (nA === 1 ? ' طريق بديل' : ' طرق بديلة') + ' (ترابية/أقصر)');
             ae.querySelector('[data-m="aopen"]').hidden = !!PVI; ae.querySelector('[data-m="ause"]').hidden = !PVI; ae.querySelector('[data-m="aend"]').hidden = !PVI;
