@@ -1,5 +1,5 @@
 /* عامل الخدمة: يخزّن ملفات التطبيق ليعمل بدون إنترنت. البحث بالاسم (nominatim) يبقى عبر الشبكة دائمًا. */
-const CACHE = 'gbs-v16';
+const CACHE = 'gbs-v17';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/luxe.css',
