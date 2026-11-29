@@ -934,3 +934,13 @@ html.ab-lock,html.ab-lock body{overflow:hidden}
 .px-alt.main{border-color:var(--lx-gold-line)}
 .px-alt span{font-size:13px;opacity:.9}
 .px-alt-b{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+
+/* ===== v15: خرائط بدون إنترنت (ملفات MBTiles) ===== */
+.om-box .om-row{display:flex;align-items:center;gap:8px;padding:8px 10px;margin:6px 0;border:1px solid rgba(214,170,60,.35);border-radius:12px;background:rgba(255,255,255,.03)}
+.om-box .om-row.bad{border-color:rgba(255,90,90,.5)}
+.om-box .om-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.om-box .om-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.om-box .om-t span{font-size:12px;opacity:.75}
+.om-box .om-b{display:flex;gap:6px;flex:0 0 auto}
+.om-box .om-b .btn{padding:6px 10px;font-size:13px;min-height:0}
+.om-box .om-how summary{cursor:pointer;font-size:13px;color:var(--lx-gold,#d6aa3c);margin-top:6px}
