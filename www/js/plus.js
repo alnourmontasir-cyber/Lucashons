@@ -83,7 +83,7 @@
     var R = LS('gbs.route', null);
     if (!R || !Array.isArray(R.pts)) R = { pts: [], on: false, idx: 0, s: null, rad: 100, minD: null };
     var FOL = LS('gbs.follow', null); /* {id, name} رحلة سابقة للمتابعة */
-    var OFF = LS('gbs.offr', { on: true, thr: 300 });
+    var OFF = LS('gbs.offr', { on: true, thr: 150 });
     function saveR() { SV('gbs.route', R); }
     function routeTarget(silent) {
         var A = api(), p = R.pts[R.idx]; if (!A || !p) return;
@@ -94,8 +94,10 @@
     }
     function routeStart() {
         if (!R.pts.length) { toast('أضف نقطة واحدة على الأقل'); return; }
-        var m = me(); R.on = true; R.idx = 0; R.s = m ? { lat: m.lat, lng: m.lng } : null; saveR(); offReset(); routeTarget(true);
-        toast('بدأ خط السير — النقطة 1/' + R.pts.length + ': ' + R.pts[0].name); refresh();
+        var m = me(); R.on = true; R.idx = 0; R.s = m ? { lat: m.lat, lng: m.lng } : null; R.geo = null; saveR(); offReset(); routeTarget(true);
+        toast('بدأ خط السير — النقطة 1/' + R.pts.length + ': ' + R.pts[0].name);
+        var M = window.GBS_MAP; if (M && M.navFollow) M.navFollow();
+        refresh(); roadCalc(0);
     }
     function routeStop(msg) {
         R.on = false; saveR(); offReset();
@@ -107,18 +109,130 @@
         var ni = R.idx + dir;
         if (ni < 0) return;
         if (ni >= R.pts.length) { vib([300, 120, 300, 120, 600]); routeStop('🏁 وصلت إلى نهاية خط السير'); return; }
-        var prev = R.pts[R.idx]; R.idx = ni; R.s = prev ? { lat: prev.lat, lng: prev.lng } : R.s; routeTarget(); refresh();
+        var prev = R.pts[R.idx]; R.idx = ni; R.s = prev ? { lat: prev.lat, lng: prev.lng } : R.s; offReset(); routeTarget(); refresh();
     }
+    /* المتبقي: على الطريق إن كان محسوبًا (من موضعك المُسقط على الطريق)، وإلا خطوط مستقيمة */
     function routeLeft(m) {
         if (!R.on || !R.pts[R.idx]) return null;
-        var d = m ? G(m, R.pts[R.idx]).m : 0;
-        for (var i = R.idx + 1; i < R.pts.length; i++) d += G(R.pts[i - 1], R.pts[i]).m;
+        var lg = legOf(R.idx), d;
+        if (lg && m) { var nb = nearest(m, lg.p); d = nb ? lg.len - lg.cum[nb.i - 1] - nb.t * (lg.cum[nb.i] - lg.cum[nb.i - 1]) : G(m, R.pts[R.idx]).m; }
+        else d = m ? G(m, R.pts[R.idx]).m : 0;
+        for (var i = R.idx + 1; i < R.pts.length; i++) { var l2 = legOf(i); d += l2 ? l2.len : G(R.pts[i - 1], R.pts[i]).m; }
         return d;
+    }
+    /* ======================= الطريق على الشوارع (مسفلتة وترابية) =======================
+       يُحسب مرة واحدة عبر الإنترنت من خادم التوجيه المجاني لـ OpenStreetMap (FOSSGIS):
+       Valhalla بملف السيارة مع تفضيل الطرق الترابية واختيار الأقصر، ثم OSRM احتياطًا.
+       النتيجة تُحفظ على الهاتف وتعمل بعدها دون إنترنت. حين لا يوجد طريق قريب يوصل خط مستقيم (يُرسم متقطعًا). */
+    var roadBusy = false, roadMsg = '';
+    function legOf(i) { var g = R.geo, l = g && g.legs && g.legs[i]; if (!l || !l.p || l.p.length < 2) return null; if (!l.cum) prep(l); return l; }
+    function prep(l) { var c = [0]; for (var i = 1; i < l.p.length; i++) c.push(c[i - 1] + G(l.p[i - 1], l.p[i]).m); l.cum = c; l.len = c[c.length - 1]; }
+    function dec6(str) {
+        var i = 0, lat = 0, lng = 0, out = [];
+        while (i < str.length) {
+            for (var k = 0; k < 2; k++) {
+                var sh = 0, rs = 0, b;
+                do { b = str.charCodeAt(i++) - 63; rs |= (b & 31) << sh; sh += 5; } while (b >= 32 && i <= str.length);
+                var v = rs & 1 ? ~(rs >> 1) : rs >> 1;
+                if (k === 0) lat += v; else lng += v;
+            }
+            out.push({ lat: lat / 1e6, lng: lng / 1e6 });
+        }
+        return out;
+    }
+    function fetchJ(url) {
+        var ctl = window.AbortController ? new AbortController() : null, tm = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
+        return fetch(url, { signal: ctl ? ctl.signal : undefined }).then(function (r) { return r.json().then(function (d) { clearTimeout(tm); if (!r.ok) { var e = new Error('HTTP ' + r.status); e.body = d; throw e; } return d; }); }, function (e) { clearTimeout(tm); throw e; });
+    }
+    /* في تطبيق أندرويد نستعمل HTTP الأصلي (لا قيود CORS)، وإن تعذّر نرجع إلى fetch */
+    function httpGet(url) {
+        var C = window.Capacitor, H = C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.CapacitorHttp;
+        if (!H) return fetchJ(url);
+        return H.request({ url: url, method: 'GET', headers: { Accept: 'application/json' }, connectTimeout: 15000, readTimeout: 20000 }).then(function (r) {
+            var d = typeof r.data === 'string' ? JSON.parse(r.data) : r.data; if (r.status >= 400) { var e = new Error('HTTP ' + r.status); e.http = 1; throw e; } return d;
+        }).catch(function (e) { if (e && e.http) throw e; return fetchJ(url); });
+    }
+    var VAL = 'https://valhalla1.openstreetmap.de/route?json=', OSRM = 'https://routing.openstreetmap.de/routed-car/route/v1/driving/';
+    function valhalla(a, b) {
+        var q = { locations: [{ lat: +a.lat.toFixed(6), lon: +a.lng.toFixed(6), type: 'break' }, { lat: +b.lat.toFixed(6), lon: +b.lng.toFixed(6), type: 'break' }],
+            costing: 'auto', costing_options: { auto: { use_tracks: 1, shortest: true, exclude_unpaved: false } }, directions_type: 'none', units: 'kilometers' };
+        return httpGet(VAL + encodeURIComponent(JSON.stringify(q))).then(function (d) {
+            var lg = d && d.trip && d.trip.legs && d.trip.legs[0]; if (!lg || !lg.shape) throw new Error('no route');
+            return dec6(lg.shape);
+        });
+    }
+    function osrm(a, b) {
+        return httpGet(OSRM + a.lng.toFixed(6) + ',' + a.lat.toFixed(6) + ';' + b.lng.toFixed(6) + ',' + b.lat.toFixed(6) + '?overview=full&geometries=polyline6&steps=false').then(function (d) {
+            var r = d && d.code === 'Ok' && d.routes && d.routes[0]; if (!r || !r.geometry) throw new Error('no route');
+            return dec6(r.geometry);
+        });
+    }
+    /* مقطع واحد: طريق + وصلات مستقيمة من النقطة الحقيقية إلى الطريق ومن الطريق إلى الهدف إن ابتعدت عنه */
+    function leg(a, b) {
+        var tryV = function () { return valhalla(a, b).then(function (p) { return { p: p, src: 'v' }; }); };
+        var tryO = function () { return osrm(a, b).then(function (p) { return { p: p, src: 'o' }; }); };
+        return tryV().catch(function () { return tryO(); }).then(function (r) {
+            var p = r.p, cs = 0, ce = 0;
+            if (G(a, p[0]).m > 25) { p.unshift({ lat: a.lat, lng: a.lng }); cs = 1; }
+            if (G(b, p[p.length - 1]).m > 25) { p.push({ lat: b.lat, lng: b.lng }); ce = 1; }
+            var dir = G(a, b).m, l = { p: simp(p), src: r.src, cs: cs, ce: ce };
+            prep(l);
+            /* طريق أطول من 4 أضعاف الخط المباشر (ولأكثر من 3 كم) = التفاف كبير؛ نحتفظ به لكن ننبّه */
+            l.detour = l.len > dir * 4 && l.len - dir > 3000;
+            return l;
+        }, function () { return null; });
+    }
+    /* تبسيط بسيط للنقاط المتقاربة جدًا (أقل من 4 م) لتخفيف الحفظ والرسم */
+    function simp(p) { var o = [p[0]]; for (var i = 1; i < p.length - 1; i++) if (G(o[o.length - 1], p[i]).m >= 4) o.push(p[i]); o.push(p[p.length - 1]); return o; }
+    function roadCalc(from, fromMe) {
+        if (!R.on || roadBusy) return;
+        if (!navigator.onLine) { roadMsg = 'دون إنترنت — خطوط مستقيمة. اضغط «احسب الطريق» عند توفر الإنترنت'; refresh(); return; }
+        var start = fromMe ? me() : (from === 0 ? R.s : R.pts[from - 1]);
+        if (!R.geo || !Array.isArray(R.geo.legs)) R.geo = { legs: [] };
+        roadBusy = true; roadMsg = '⏳ يُحسب الطريق على الشوارع…'; refresh();
+        var i = from, a = start, okN = 0, failN = 0, det = 0;
+        function next() {
+            if (!R.on || i >= R.pts.length) return finish();
+            var b = R.pts[i];
+            if (!a) { R.geo.legs[i] = null; a = b; i++; return next(); }
+            leg(a, b).then(function (l) {
+                if (l) { okN++; if (l.detour) det++; } else failN++;
+                R.geo.legs[i] = l; a = b; i++;
+                saveR(); refresh();
+                setTimeout(next, 1100); /* حد الخادم: طلب واحد في الثانية */
+            });
+        }
+        function finish() {
+            roadBusy = false; R.geo.at = Date.now(); saveR(); folPts = null; offReset();
+            roadMsg = okN && !failN ? '' : okN ? 'بعض المقاطع بلا طريق معروف — رُسمت مستقيمة (متقطعة)' : 'تعذّر حساب الطريق — خطوط مستقيمة';
+            toast(okN ? '🛣 حُسب خط السير على الطرق' + (det ? ' (يوجد التفاف كبير في ' + det + ' مقطع)' : '') : '⚠ تعذّر الوصول لخادم الطرق — يُستعمل الخط المستقيم');
+            refresh();
+        }
+        next();
+    }
+    /* اتجاه الطريق أمامك: نقطة على الطريق تبعد ~120 م بعد موضعك المُسقط عليه */
+    function roadAhead(m) {
+        var lg = R.on && legOf(R.idx); if (!lg || !m) return null;
+        var nb = nearest(m, lg.p); if (!nb) return null;
+        var want = lg.cum[nb.i - 1] + nb.t * (lg.cum[nb.i] - lg.cum[nb.i - 1]) + 120, j = nb.i;
+        while (j < lg.p.length - 1 && lg.cum[j] < want) j++;
+        var q = lg.p[j], g = G(m, q);
+        return { brg: g.brg, d: nb.d, q: q };
+    }
+    function routeLegLeft(m) { var lg = legOf(R.idx), nb = lg && m && nearest(m, lg.p); return nb ? lg.len - lg.cum[nb.i - 1] - nb.t * (lg.cum[nb.i] - lg.cum[nb.i - 1]) : null; }
+    /* سطر الملاحة لأعلى الخريطة */
+    function navInfo() {
+        if (!R.on || !R.pts[R.idx]) return null;
+        var m = me(), p = R.pts[R.idx], lg = legOf(R.idx), d = m ? (lg ? routeLegLeft(m) : G(m, p).m) : null, left = routeLeft(m);
+        return { off: !!off.on, busy: roadBusy, road: !!lg,
+            t: (off.on ? '⚠ خارج الطريق ' + fmtD(off.d) + ' · ' : '🧭 ') + (R.idx + 1) + '/' + R.pts.length + ' ' + p.name + (d != null ? ' · ' + fmtD(d) + (lg ? ' على الطريق' : ' (مستقيم)') : '') + (left != null && R.pts.length > 1 ? ' · المتبقي ' + fmtD(left) : '') + (roadBusy ? ' · ⏳ حساب الطريق' : '') };
     }
     function routeTotal() { var d = 0; for (var i = 1; i < R.pts.length; i++) d += G(R.pts[i - 1], R.pts[i]).m; return d; }
     /* الانتقال التلقائي: داخل نصف قطر الوصول، أو تجاوزت النقطة (اقتربت حتى ضعف النصف ثم بدأت تبتعد) */
     function routeOnPos(m) {
         if (!R.on || !m) return;
+        /* بدأ خط السير قبل وجود إشارة GPS: أول موقع يصبح نقطة البداية ويُحسب طريقه */
+        if (!R.s && R.idx === 0) { R.s = { lat: m.lat, lng: m.lng }; saveR(); if (!legOf(0)) roadCalc(0); }
         var p = R.pts[R.idx]; if (!p) return;
         var d = G(m, p).m, rad = R.rad || 100;
         if (R.minD == null || d < R.minD) { R.minD = d; }
@@ -141,9 +255,11 @@
     }
     function refLine() {
         if (R.on && R.pts.length) {
-            var a = [], from = R.idx > 0 ? R.pts[R.idx - 1] : R.s;
-            if (from) a.push(from);
-            for (var i = R.idx; i < R.pts.length; i++) a.push(R.pts[i]);
+            var a = [];
+            for (var i = R.idx; i < R.pts.length; i++) {
+                var lg = legOf(i), st = i === R.idx ? (R.idx > 0 ? R.pts[R.idx - 1] : R.s) : R.pts[i - 1];
+                a = a.concat(lg ? lg.p : st ? [st, R.pts[i]] : [R.pts[i]]);
+            }
             return a.length >= 2 ? a : null;
         }
         var f = folLine(); return f && f.length >= 2 ? f : null;
@@ -156,7 +272,7 @@
             var ax = (a.lng - p.lng) * K * cl, ay = (a.lat - p.lat) * K, bx = (b.lng - p.lng) * K * cl, by = (b.lat - p.lat) * K;
             var dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)) : 0;
             var x = ax + t * dx, y = ay + t * dy, d = Math.sqrt(x * x + y * y);
-            if (!best || d < best.d) best = { d: d, q: { lat: p.lat + y / K, lng: p.lng + x / (K * cl) } };
+            if (!best || d < best.d) best = { d: d, i: i, t: t, q: { lat: p.lat + y / K, lng: p.lng + x / (K * cl) } };
         }
         return best;
     }
@@ -177,15 +293,15 @@
     function offOnPos(m) {
         if (!OFF.on || !m) { if (off.on) { offReset(); refresh(); } return; }
         var line = refLine(); if (!line) { if (off.on) { offReset(); refresh(); } return; }
-        var thr = OFF.thr || 300;
+        var thr = OFF.thr || 150;
         if (m.acc > thr / 2) return; /* دقة ضعيفة: لا نحكم */
         var nb = nearest(m, line); if (!nb) return;
         off.d = nb.d; off.q = nb.q;
         if (nb.d > thr) {
             off.n++;
-            if (off.n >= 3 && (!off.on || Date.now() - off.at > 60000)) {
+            if (off.n >= 3 && (!off.on || Date.now() - off.at > 20000)) {
                 off.on = true; off.at = Date.now();
-                vib([500, 200, 500, 200, 500]); beep();
+                vib([900, 150, 900, 150, 900, 150, 900]); beep();
                 toast('⚠ خرجت عن المسار ' + fmtD(nb.d));
             }
         } else if (nb.d < thr * 0.7) {
@@ -227,9 +343,10 @@
     /* ======================= واجهة الرئيسية ======================= */
     var el = null;
     function homeHTML() {
-        return '<div class="px-off" id="pxOff" hidden><b id="pxOffT"></b><span id="pxOffS"></span></div>'
+        return '<div class="px-nav"><div class="px-off" id="pxOff" hidden><b id="pxOffT"></b><span id="pxOffS"></span></div>'
             + '<div class="px-route" id="pxRoute" hidden><div class="px-rt"><b id="pxRtT"></b><span id="pxRtS"></span></div>'
-            + '<div class="px-rb"><button type="button" data-px="prev">السابقة</button><button type="button" data-px="next">التالية</button><button type="button" data-px="route">إدارة</button></div></div>'
+            + '<div class="px-road" id="pxRoad" hidden><i id="pxRoadA">⬆</i><span id="pxRoadT"></span></div><div class="px-rmsg" id="pxRtM" hidden></div>'
+            + '<div class="px-rb"><button type="button" data-px="prev">السابقة</button><button type="button" data-px="next">التالية</button><button type="button" data-px="road">🛣 احسب الطريق</button><button type="button" data-px="route">إدارة</button></div></div></div>'
             + '<div class="px-trip" id="pxTrip" hidden><div><small>المسافة</small><b id="pxTd">—</b></div><div><small>زمن الحركة</small><b id="pxTm">—</b></div><div><small>المتوسط</small><b id="pxTa">—</b></div><div><small>الأقصى</small><b id="pxTx">—</b></div></div>'
             + '<div class="px-info"><span id="pxSun"></span><span id="pxQib"></span><span id="pxBat"></span></div>';
     }
@@ -239,6 +356,8 @@
         el.innerHTML = homeHTML();
         var x = body.querySelector('.lx-x');
         if (x) x.parentNode.insertBefore(el, x.nextSibling); else body.appendChild(el);
+        /* شريط الملاحة (خط السير/الانحراف) قبل الأزرار مباشرة، قريبًا من البوصلة */
+        var nv = el.querySelector('.px-nav'); if (x && nv) x.parentNode.insertBefore(nv, x); nv && nv.addEventListener('click', onClick);
         /* أزرار إضافية بجانب «تسجيل رحلة» و«العودة للبداية» */
         var row = x && x.querySelector('.lx-xbtns');
         if (row && !row.querySelector('[data-px]')) {
@@ -255,6 +374,7 @@
         else if (k === 'sos') openSos();
         else if (k === 'next') routeStep(1);
         else if (k === 'prev') routeStep(-1);
+        else if (k === 'road') { if (roadBusy) return; var m = me(); roadCalc(R.idx, !!m); }
     }
     function update() {
         if (!el || !el.isConnected) return;
@@ -270,7 +390,20 @@
             if (R.on && R.pts[R.idx]) {
                 var p = R.pts[R.idx], left = routeLeft(m);
                 set2($('pxRtT'), '🧭 النقطة ' + (R.idx + 1) + '/' + R.pts.length + ': ' + p.name);
-                set2($('pxRtS'), (m ? 'إليها ' + fmtD(G(m, p).m) + ' · ' : '') + 'المتبقي من خط السير ' + (left != null ? fmtD(left) : '—'));
+                set2($('pxRtS'), (m ? 'إليها ' + fmtD(legOf(R.idx) ? routeLegLeft(m) : G(m, p).m) + (legOf(R.idx) ? ' على الطريق' : '') + ' · ' : '') + 'المتبقي من خط السير ' + (left != null ? fmtD(left) : '—'));
+                var ra = roadAhead(m), rd = $('pxRoad');
+                if (rd) {
+                    rd.hidden = !ra;
+                    if (ra) {
+                        var rel2 = L && L.heading ? ((ra.brg - L.heading.h + 540) % 360) - 180 : null;
+                        set2($('pxRoadT'), off.on ? 'الطريق يبعد ' + fmtD(ra.d) + ' — ارجع إليه' : '🛣 اتبع الطريق: ' + Math.round(ra.brg) + '° ' + dirL(ra.brg) + (rel2 == null ? '' : Math.abs(rel2) < 12 ? ' · إلى الأمام' : ' · ' + (rel2 > 0 ? 'يمينك ' : 'يسارك ') + Math.round(Math.abs(rel2)) + '°'));
+                        var ae = $('pxRoadA'); if (ae) ae.style.transform = 'rotate(' + Math.round(rel2 == null ? ra.brg : rel2) + 'deg)';
+                        rd.classList.toggle('bad', !!off.on);
+                    }
+                }
+                var lg0 = legOf(R.idx), mt = roadMsg || (lg0 && lg0.detour ? '⚠ الطريق لهذه النقطة فيه التفاف كبير مقارنة بالخط المباشر' : '') || (R.on && !lg0 && !roadBusy ? 'خط مستقيم — اضغط «احسب الطريق» لرسمه على الشوارع' : '');
+                var me2 = $('pxRtM'); if (me2) { me2.hidden = !mt; set2(me2, mt); }
+                var rbb = r.querySelector('[data-px="road"]'); if (rbb) { rbb.disabled = roadBusy; set2(rbb, roadBusy ? '⏳ جارٍ…' : '🛣 احسب الطريق'); }
                 var pv = r.querySelector('[data-px="prev"]'); if (pv) pv.disabled = R.idx === 0;
                 var nx = r.querySelector('[data-px="next"]'); if (nx) set2(nx, R.idx === R.pts.length - 1 ? 'إنهاء' : 'التالية');
             }
@@ -319,11 +452,12 @@
             + '<div class="px-add"><select id="pxAdd"><option value="">➕ إضافة وجهة محفوظة…</option>' + dests.map(function (d) { return '<option value="' + esc(d.id) + '">' + esc(d.emoji + ' ' + d.name) + '</option>'; }).join('') + '</select>'
             + '<button type="button" class="btn btn-ghost" data-r="here">📍 موقعي الحالي</button></div>'
             + '<p class="hint">يمكنك أيضًا الضغط مطوّلًا على أي مكان في الخريطة ثم «إضافة لخط السير».</p>'
+            + '<p class="hint">🛣 عند البدء يُحسب الطريق على الشوارع المسفلتة والترابية (أقصر طريق) — يحتاج إنترنت مرة واحدة، وتُرسل نقاط خط السير فقط إلى خادم الطرق المجاني لـ OpenStreetMap. بعدها يُحفظ ويعمل دون إنترنت. حيث لا توجد طرق مسجّلة يُرسم خط مستقيم متقطع.</p>'
             + '<div class="px-row2">' + (R.on ? '<button type="button" class="btn btn-ghost" data-r="stop">⏹ إيقاف خط السير</button>' : '<button type="button" class="btn btn-primary" data-r="start"' + (R.pts.length ? '' : ' disabled') + '>▶ ابدأ خط السير</button>')
             + '<button type="button" class="btn btn-ghost" data-r="clear"' + (R.pts.length ? '' : ' disabled') + '>🗑 مسح الكل</button></div>'
             + '<div class="lx-sec px-set"><b>نصف قطر الوصول</b><div class="px-seg" data-g="rad">' + [50, 100, 200, 500].map(function (v) { return '<button type="button" data-v="' + v + '" class="' + ((R.rad || 100) === v ? 'on' : '') + '">' + v + ' م</button>'; }).join('') + '</div></div>'
             + '<div class="lx-sec px-set"><b>إنذار الانحراف عن المسار</b><label class="px-tg"><input type="checkbox" id="pxOffOn"' + (OFF.on ? ' checked' : '') + '> اهتزاز وصوت إذا ابتعدت عن خط السير أو عن الرحلة المتّبعة</label>'
-            + '<div class="px-seg" data-g="thr">' + [100, 300, 500, 1000].map(function (v) { return '<button type="button" data-v="' + v + '" class="' + ((OFF.thr || 300) === v ? 'on' : '') + '">' + (v >= 1000 ? '1 كم' : v + ' م') + '</button>'; }).join('') + '</div>'
+            + '<div class="px-seg" data-g="thr">' + [100, 150, 300, 1000].map(function (v) { return '<button type="button" data-v="' + v + '" class="' + ((OFF.thr || 150) === v ? 'on' : '') + '">' + (v >= 1000 ? '1 كم' : v + ' م') + '</button>'; }).join('') + '</div>'
             + '<p class="hint">الصوت يعمل بعد أول لمسة للشاشة (قيود أندرويد)، والإنذار يعمل والتطبيق مفتوح (وضع الصحراء يُبقي الشاشة تعمل).</p></div>'
             + '<div class="lx-sec px-set"><b>اتّباع مسار رحلة سابقة</b><select id="pxFol"><option value="">— بدون —</option>' + trips.map(function (t) { return '<option value="' + esc(t.id) + '"' + (FOL && FOL.id === t.id ? ' selected' : '') + '>' + esc(t.name) + ' · ' + esc(fmtD(t.dist || 0)) + '</option>'; }).join('') + '</select>'
             + '<p class="hint">يُرسم على الخريطة بلون أزرق، ويُستعمل لإنذار الانحراف حين لا يكون خط السير مفعّلًا. مفيد للعودة بنفس طريق سبق أن سلكته.</p></div>';
@@ -444,7 +578,7 @@
     });
     window.GBS_PLUS = {
         home: home, update: update,
-        route: function () { return R; }, addPt: addPt, routeSheet: routeSheet, routeStart: routeStart, routeStop: routeStop, routeStep: routeStep, routeLeft: routeLeft,
+        route: function () { return R; }, legOf: legOf, navInfo: navInfo, roadAhead: roadAhead, roadCalc: roadCalc, dec6: dec6, roadBusy: function () { return roadBusy; }, addPt: addPt, routeSheet: routeSheet, routeStart: routeStart, routeStop: routeStop, routeStep: routeStep, routeLeft: routeLeft,
         follow: function () { return FOL ? folLine() : null; }, off: function () { return off; }, offCfg: function () { return OFF; },
         openSos: openSos, closeSos: closeSos, sosOpen: function () { return !!sosEl; }, sosText: function () { var s = sosPos(); return s ? sosText(s) : ''; },
         toUTM: toUTM, fmtUTM: fmtUTM, toMGRS: toMGRS, sunTimes: sunTimes, sunInfo: sunInfo, qibla: qibla, nearest: nearest, dms: dms, bat: function () { return bat; }

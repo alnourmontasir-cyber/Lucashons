@@ -303,9 +303,10 @@
         var A = api(), L = A && A.live(), D = A && A.db();
         var sp = T && T.startPt(focusTrip || null);
         if (sp) flag(P(sp[0], sp[1]), k, r, !(D && D.dests.some(function (d) { return d.id === 'gbs-start' && Math.abs(d.lat - sp[0]) < 1e-5 && Math.abs(d.lng - sp[1]) < 1e-5; })));
-        if (D) D.dests.forEach(function (d) { if (fin(d.lat) && fin(d.lng)) pin(P(d.lat, d.lng), d, d.id === D.sel, k, r); });
+        var navOn = window.GBS_PLUS && window.GBS_PLUS.route().on;
+        if (D) D.dests.forEach(function (d) { if (navOn && d.id === 'gbs-route') return; if (fin(d.lat) && fin(d.lng)) pin(P(d.lat, d.lng), d, d.id === D.sel, k, r); });
         /* خط مستقيم إلى الوجهة المحددة */
-        if (L && L.fix && L.sel) {
+        if (L && L.fix && L.sel && !(L.sel.id === 'gbs-route' && window.GBS_PLUS && window.GBS_PLUS.route().on)) {
             var a = P(L.fix.lat, L.fix.lng), b = P(L.sel.lat, L.sel.lng);
             ctx.save(); ctx.setLineDash([10 * k, 8 * k]); ctx.strokeStyle = 'rgba(255,216,74,.85)'; ctx.lineWidth = 2.5 * k;
             ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.restore();
@@ -320,9 +321,21 @@
                 var gr = ctx.createLinearGradient(0, 0, 0, -46); gr.addColorStop(0, 'rgba(82,199,255,.55)'); gr.addColorStop(1, 'rgba(82,199,255,0)');
                 ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 46, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42); ctx.closePath(); ctx.fill(); ctx.restore();
             }
+            var XN = window.GBS_PLUS, nav = XN && XN.route().on;
+            if (nav) {
+                /* سهم الملاحة: يمثّل سيارتك ويتجه مع سيرك؛ أحمر عند الخروج عن الطريق */
+                var offr = XN.off().on, hh = L.heading ? L.heading.h : 0;
+                ctx.save(); ctx.translate(u[0], u[1]); ctx.rotate(hh * Math.PI / 180); ctx.scale(k, k);
+                ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 8;
+                ctx.fillStyle = L.stale ? '#98a3bb' : offr ? '#ff4433' : '#f2b705'; ctx.strokeStyle = '#1a1200'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+                ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(15, 16); ctx.lineTo(0, 8); ctx.lineTo(-15, 16); ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke();
+                ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(0, 6); ctx.lineTo(-11, 13); ctx.closePath(); ctx.fill();
+                ctx.restore();
+            } else {
             ctx.save(); ctx.translate(u[0], u[1]); ctx.scale(k, k);
             ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, 9, 0, 7); ctx.fill();
             ctx.fillStyle = L.stale ? '#98a3bb' : '#1e9bff'; ctx.beginPath(); ctx.arc(0, 0, 6.5, 0, 7); ctx.fill(); ctx.restore();
+            }
         }
         /* أداة القياس */
         if (meas && meas.pts.length) {
@@ -351,8 +364,8 @@
             ctx.fillStyle = '#03131f'; ctx.beginPath(); ctx.arc(0, -18, 4, 0, 7); ctx.fill();
         });
         ctx.restore();
-        /* علامة وسط الخريطة (عند تحريكها يدويًا) */
-        if (!cfg.follow) {
+        /* علامة وسط الخريطة: أُخفيت بطلب المستخدم — النقطة تُحدَّد بالضغط المطوّل */
+        if (false) {
             ctx.save(); ctx.translate(W / 2, H / 2); ctx.lineCap = 'round';
             [['rgba(0,0,0,.75)', 4.5], ['#ffcc33', 2]].forEach(function (st) {
                 ctx.strokeStyle = st[0]; ctx.lineWidth = st[1]; ctx.beginPath();
@@ -385,9 +398,26 @@
         if (RT && RT.pts.length) {
             var q = RT.pts.map(function (o) { return P(o.lat, o.lng); });
             ctx.save(); ctx.lineJoin = ctx.lineCap = 'round';
-            ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 6 * k; ctx.beginPath(); q.forEach(function (o, i) { i ? ctx.lineTo(o[0], o[1]) : ctx.moveTo(o[0], o[1]); }); ctx.stroke();
-            ctx.strokeStyle = '#d18cff'; ctx.lineWidth = 3 * k; ctx.setLineDash([12 * k, 7 * k]); ctx.stroke(); ctx.setLineDash([]);
-            if (RT.on && RT.idx > 0) { ctx.strokeStyle = '#f2b705'; ctx.lineWidth = 3.5 * k; ctx.beginPath(); ctx.moveTo(q[RT.idx - 1][0], q[RT.idx - 1][1]); ctx.lineTo(q[RT.idx][0], q[RT.idx][1]); ctx.stroke(); }
+            /* كل مقطع i ينتهي عند النقطة i: على الطريق إن حُسب، وإلا خط مستقيم متقطع */
+            for (var i = 0; i < RT.pts.length; i++) {
+                var lg = RT.on ? X.legOf(i) : null, st = i ? RT.pts[i - 1] : (RT.on ? RT.s : null);
+                if (!lg && !st) continue;
+                var done = RT.on && i < RT.idx, cur = RT.on && i === RT.idx;
+                var col = done ? 'rgba(150,160,185,.75)' : cur ? '#f2b705' : '#d18cff';
+                var pp = lg ? lg.p : [st, RT.pts[i]], n = pp.length;
+                var path = function (a0, a1) { ctx.beginPath(); for (var j = a0; j <= a1; j++) { var o = P(pp[j].lat, pp[j].lng); j === a0 ? ctx.moveTo(o[0], o[1]) : ctx.lineTo(o[0], o[1]); } };
+                var road0 = lg ? (lg.cs ? 1 : 0) : 0, road1 = lg ? (lg.ce ? n - 2 : n - 1) : -1;
+                /* الطريق: خط متصل عريض */
+                if (lg && road1 > road0) {
+                    path(road0, road1); ctx.setLineDash([]);
+                    ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = (cur ? 9 : 7) * k; ctx.stroke();
+                    ctx.strokeStyle = col; ctx.lineWidth = (cur ? 5.5 : 4) * k; ctx.stroke();
+                }
+                /* وصلات بلا طريق: متقطعة */
+                var dash = function (a0, a1) { path(a0, a1); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 5.5 * k; ctx.setLineDash([]); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 2.6 * k; ctx.setLineDash([10 * k, 7 * k]); ctx.stroke(); ctx.setLineDash([]); };
+                if (!lg) dash(0, 1);
+                else { if (lg.cs) dash(0, 1); if (lg.ce) dash(n - 2, n - 1); }
+            }
             ctx.restore();
             q.forEach(function (o, i) {
                 var cur = RT.on && i === RT.idx, done = RT.on && i < RT.idx;
@@ -491,11 +521,13 @@
         var fb = host && host.querySelector('[data-m="follow"]'); if (fb) fb.classList.toggle('on', !!cfg.follow);
         var ub = host && host.querySelector('[data-m="up"]'); if (ub) { ub.classList.toggle('on', cfg.up === 'head'); ub.textContent = cfg.up === 'head' ? '⬆ الاتجاه' : 'N شمال'; }
         var ni = host && host.querySelector('#mpNorth'); if (ni) ni.style.transform = 'rotate(' + (-rot() * 180 / Math.PI) + 'deg)';
-        if (L && L.sel && L.fix) {
+        var NI = window.GBS_PLUS && window.GBS_PLUS.navInfo(), de = host && host.querySelector('#mpDest');
+        if (NI) set('mpDest', NI.t);
+        else if (L && L.sel && L.fix) {
             var g = GEO.geodesic(L.fix.lat, L.fix.lng, L.sel.lat, L.sel.lng);
             set('mpDest', (L.sel.emoji || '📍') + ' ' + L.sel.name + ' · ' + api().fmtD(g.m) + ' · ' + Math.round(g.brg) % 360 + '° (خط مستقيم — ليس طريقًا)');
         } else set('mpDest', '');
-        var de = host && host.querySelector('#mpDest'); if (de) de.hidden = !(L && L.sel && L.fix);
+        if (de) { de.hidden = !(NI || (L && L.sel && L.fix)); de.classList.toggle('bad', !!(NI && NI.off)); de.classList.toggle('nav', !!NI); }
     }
 
     /* ---------- التفاعل: سحب / تكبير بإصبعين / عجلة ---------- */
@@ -523,7 +555,7 @@
                 var rc = cv.getBoundingClientRect();
                 press = { x: e.clientX, y: e.clientY, px: e.clientX - rc.left, py: e.clientY - rc.top, t: t, moved: false };
                 clearTimeout(lpTimer);
-                lpTimer = setTimeout(function () { if (press && !press.moved && ptrs.size === 1) { var q = ptLL(press.px, press.py); press = null; lp = q; redraw(); try { navigator.vibrate && navigator.vibrate(25); } catch (er) { } ptSheet(q, 'نقطة على الخريطة'); } }, 550);
+                lpTimer = setTimeout(function () { if (press && !press.moved && ptrs.size === 1) { var q = ptLL(press.px, press.py); press = null; lp = q; redraw(); try { navigator.vibrate && navigator.vibrate(25); } catch (er) { } redraw(); } }, 550);
             } else { clearTimeout(lpTimer); press = null; }
         });
         cv.addEventListener('pointermove', function (e) {
@@ -578,8 +610,8 @@
         if (!host) return;
         var x = host.querySelector('#mpX'), mm = host.querySelector('#mpMeas');
         if (x) {
-            x.hidden = !!(cfg.follow || meas);
-            if (!x.hidden) { var f = fromMe(c); setT(x.querySelector('#mpXt'), f ? 'الوسط يبعد ' + f : 'وسط الخريطة: ' + c.lat.toFixed(5) + ', ' + c.lng.toFixed(5)); }
+            x.hidden = !(lp && !meas);
+            if (!x.hidden) { var f = fromMe(lp); setT(x.querySelector('#mpXt'), f ? '📍 النقطة تبعد ' + f : '📍 ' + lp.lat.toFixed(5) + ', ' + lp.lng.toFixed(5)); }
         }
         if (mm) {
             mm.hidden = !meas;
@@ -783,8 +815,8 @@
     }
     function tileCount() { if (!cacheOk) return Promise.resolve(null); return cache().then(function (c) { return c.keys(); }).then(function (k) { return k.length; }).catch(function () { return null; }); }
     function saveCenter() {
-        var c = center(), A = api();
-        var nm = prompt('اسم الوجهة (مركز الخريطة)\n' + c.lat.toFixed(6) + ', ' + c.lng.toFixed(6), 'نقطة من الخريطة');
+        var c = lp || center(), A = api();
+        var nm = prompt((lp ? 'اسم الوجهة (النقطة المحددة)\n' : 'اسم الوجهة (مركز الخريطة)\n') + c.lat.toFixed(6) + ', ' + c.lng.toFixed(6), 'نقطة من الخريطة');
         if (!nm || !nm.trim()) return;
         A.upsertDest({ name: nm.trim().slice(0, 60), emoji: '📍', lat: c.lat, lng: c.lng });
         toast('حُفظت في الوجهات'); redraw();
@@ -800,6 +832,7 @@
     }
 
     window.GBS_MAP = {
+        navFollow: function () { cfg.follow = true; if (cfg.z < 15) cfg.z = 16; saveCfg(); redraw(); },
         render: function (body) {
             host = document.createElement('div');
             host.className = 'lx-map';
@@ -812,7 +845,7 @@
                 + '<button type="button" data-m="up" class="lx-wide"></button>'
                 + '</div>'
                 + '<i id="mpNorth" class="lx-north">N</i>'
-                + '<div class="lx-mtool" id="mpX" hidden><span id="mpXt"></span><button type="button" data-m="xgo">🎯 توجّه</button><button type="button" data-m="xmenu" aria-label="خيارات الوسط">⋯</button></div>'
+                + '<div class="lx-mtool" id="mpX" hidden><span id="mpXt"></span><button type="button" data-m="xgo">🎯 توجّه</button><button type="button" data-m="xmenu" aria-label="خيارات النقطة">⋯</button><button type="button" data-m="xclose" aria-label="إخفاء">✕</button></div>'
                 + '<div class="lx-mtool lx-mmeas" id="mpMeas" hidden><span id="mpMt"></span><button type="button" data-m="mundo">تراجع</button><button type="button" data-m="mclr">مسح</button><button type="button" data-m="mend">إنهاء</button></div>'
                 + '<div class="lx-mbot"><span id="mpScale" class="lx-scale"></span><span id="mpMsg" hidden></span></div>'
                 + '<div id="mpDl" class="lx-mdl" hidden></div></div>'
@@ -844,12 +877,13 @@
                     case 'mend': meas = null; redraw(); break;
                     case 'find': findSheet(); break;
                     case 'cov': coverage(); break;
-                    case 'ccopy': api().copyCoords(center()); break;
+                    case 'ccopy': api().copyCoords(lp || center()); break;
                     case 'route': if (window.GBS_PLUS) GBS_PLUS.routeSheet(); break;
                     case 'grid': cfg.grid = !cfg.grid; saveCfg(); redraw(); toast(cfg.grid ? 'شبكة الإحداثيات: تعمل' : 'شبكة الإحداثيات: متوقفة'); break;
                     case 'rings': cfg.rings = !cfg.rings; saveCfg(); redraw(); toast(cfg.rings ? 'حلقات المسافة حول موقعك: تعمل' : 'حلقات المسافة: متوقفة'); break;
-                    case 'xgo': navTo(center()); break;
-                    case 'xmenu': ptSheet(center(), 'وسط الخريطة'); break;
+                    case 'xgo': if (lp) { var q0 = lp; lp = null; navTo(q0); } break;
+                    case 'xmenu': if (lp) ptSheet(lp, 'نقطة على الخريطة'); break;
+                    case 'xclose': lp = null; redraw(); break;
                     case 'trip': {
                         var T = window.GBS_TRIPS, t = focusTrip || (T && (T.current() || T.list()[0]));
                         if (t && t.pts.length) { focusTrip = t === (T && T.current()) ? null : t; fitTrip(t); } else toast('لا يوجد مسار مسجّل لعرضه');
