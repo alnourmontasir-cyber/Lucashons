@@ -920,3 +920,17 @@ html.ab-lock,html.ab-lock body{overflow:hidden}
 .lx-mbar .lx-mb-save{grid-column:span 4;min-height:46px;font-size:13px;border-radius:13px}
 .lx-mbar .lx-mb-route.on{color:#1a1200}
 .lx-attr{font-size:10.5px;line-height:1.5}
+
+/* ===== v14: الطرق البديلة ===== */
+.lx-malt{position:absolute;bottom:46px;inset-inline-end:8px;max-width:calc(100% - 16px);display:flex;align-items:center;gap:6px;padding:5px 6px 5px 10px;border-radius:14px;background:rgba(7,10,18,.88);border:1px solid rgba(56,198,255,.6);color:#bfeaff;font-size:12px;font-weight:800;z-index:3}
+.lx-malt[hidden]{display:none}
+.lx-malt button{min-height:32px;padding:0 10px;border-radius:10px;background:#0f2a3a;border:1px solid rgba(56,198,255,.6);color:#bfeaff;font-weight:800;font-size:12px}
+.lx-malt button[hidden]{display:none}
+.lx-malt.pv{border-color:#7fe3ff;background:rgba(10,30,42,.94)}
+.lx-malt [data-m="ause"]{background:linear-gradient(180deg,#7fe3ff,#38c6ff);color:#04202c;border:0}
+.px-altb{margin-top:6px;width:100%;min-height:36px;border-radius:11px;background:#0f2a3a;border:1px solid rgba(56,198,255,.55);color:#bfeaff;font-weight:800;font-size:12.5px}
+.px-altb[hidden]{display:none}
+.px-alt{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:9px 11px;margin-top:6px;border-radius:12px;background:#0d1424;border:1px solid rgba(56,198,255,.35)}
+.px-alt.main{border-color:var(--lx-gold-line)}
+.px-alt span{font-size:13px;opacity:.9}
+.px-alt-b{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
