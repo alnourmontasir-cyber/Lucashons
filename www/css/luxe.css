@@ -944,3 +944,14 @@ html.ab-lock,html.ab-lock body{overflow:hidden}
 .om-box .om-b{display:flex;gap:6px;flex:0 0 auto}
 .om-box .om-b .btn{padding:6px 10px;font-size:13px;min-height:0}
 .om-box .om-how summary{cursor:pointer;font-size:13px;color:var(--lx-gold,#d6aa3c);margin-top:6px}
+
+/* ===== v16: شريط الخريطة في سطرين + زر حذف خط السير + بوصلة N قابلة للضغط ===== */
+.lx-mbar{grid-template-columns:repeat(10,1fr)}
+.lx-mbar button{grid-column:span 2;min-height:38px}
+.lx-mbar .lx-mb-route{grid-column:span 3;min-height:38px;font-size:13px;border-radius:11px}
+.lx-mbar .lx-mb-save{grid-column:span 3;min-height:38px;font-size:12px;border-radius:11px}
+.lx-mside button.lx-rdel{font-size:10.5px;line-height:1.15;color:#ff8a7a;border-color:rgba(255,107,91,.55)}
+.lx-mside button.lx-rdel:disabled{opacity:.35}
+button.lx-north{padding:0;font-size:14px;cursor:pointer;z-index:2}
+button.lx-north.on{color:#1f1500;background:var(--lx-gold-grad);border-color:transparent}
+.lx-mapwrap{height:calc(100dvh - 180px - var(--lx-nav-h) - env(safe-area-inset-bottom))}
