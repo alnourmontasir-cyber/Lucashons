@@ -546,7 +546,8 @@
         toolsHud(c, L);
         var mm = host && host.querySelector('#mpMsg'); if (mm) mm.hidden = !msg;
         var fb = host && host.querySelector('[data-m="follow"]'); if (fb) fb.classList.toggle('on', !!cfg.follow);
-        var ub = host && host.querySelector('[data-m="up"]'); if (ub) { ub.classList.toggle('on', cfg.up === 'head'); ub.textContent = cfg.up === 'head' ? '⬆ الاتجاه' : 'N شمال'; }
+        var ub = host && host.querySelector('[data-m="up"]'); if (ub) { ub.classList.toggle('on', cfg.up === 'head'); ub.title = cfg.up === 'head' ? 'الخريطة تدور مع اتجاه سيرك — اضغط للشمال أعلى' : 'الشمال أعلى — اضغط لتدور الخريطة مع اتجاه سيرك'; }
+        var rdb = host && host.querySelector('[data-m="rdel"]'); if (rdb) { var RR = window.GBS_PLUS && GBS_PLUS.route(); rdb.disabled = !(RR && RR.pts && RR.pts.length); }
         var ni = host && host.querySelector('#mpNorth'); if (ni) ni.style.transform = 'rotate(' + (-rot() * 180 / Math.PI) + 'deg)';
         var NI = window.GBS_PLUS && window.GBS_PLUS.navInfo(), de = host && host.querySelector('#mpDest');
         if (NI) set('mpDest', NI.t);
@@ -829,6 +830,9 @@
             + '<label class="lx-radio"><input type="radio" name="mphd" value="0"' + (cfg.hd ? '' : ' checked') + '> عادية — نصوص الشوارع بحجم كبير</label>'
             + '<label class="lx-radio"><input type="radio" name="mphd" value="1"' + (cfg.hd ? ' checked' : '') + '> فائقة — تفاصيل أدق بحسب دقة شاشتك (النصوص أصغر، وتُنزَّل بلاطات أكثر)</label>'
             + '<p class="hint">صور القمر الصناعي تُعرض دائمًا بالدقة الأعلى المناسبة لشاشتك.</p></div>'
+            + '<div class="lx-sec" style="margin-top:10px"><b>أدوات</b>'
+            + '<label class="lx-radio"><input type="checkbox" id="mpGridCb"' + (cfg.grid ? ' checked' : '') + '> ▦ شبكة الإحداثيات على الخريطة</label>'
+            + '<div class="row"><button type="button" class="btn btn-ghost" id="mpDlBtn">⬇️ تنزيل المنطقة الظاهرة</button></div></div>'
             + (window.GBS_OFFMAP ? window.GBS_OFFMAP.section() : '')
             + '<p class="hint">ملاحظة: بيانات الطرق والتضاريس في كثير من مناطق السودان والصحراء ناقصة أو غير موجودة. غياب طريق على الخريطة لا يعني عدم وجوده، ووجوده لا يعني أنه صالح.</p>'
             + '<div class="row"><button type="button" class="btn btn-ghost" id="mpClear">مسح البلاطات المحفوظة</button></div><p class="hint" id="mpCnt"></p>');
@@ -845,7 +849,9 @@
         b.addEventListener('change', function (e) {
             if (e.target.name === 'mpsrc') { cfg.src = e.target.value; b.querySelector('#mpCust').hidden = cfg.src !== 'custom'; queue.length = 0; saveCfg(); redraw(); }
             if (e.target.name === 'mphd') { cfg.hd = e.target.value === '1'; queue.length = 0; saveCfg(); redraw(); }
+            if (e.target.id === 'mpGridCb') { cfg.grid = e.target.checked; saveCfg(); redraw(); }
         });
+        b.querySelector('#mpDlBtn').addEventListener('click', function () { closeSheet(); startDownload(); });
         b.querySelector('#mpKeySave').addEventListener('click', function () {
             var v = b.querySelector('#mpKey').value.replace(/\s+/g, '');
             if (v && !/^[A-Za-z0-9_-]{8,64}$/.test(v)) { toast('المفتاح غير صحيح — انسخه كما هو من موقع MapTiler'); return; }
@@ -913,19 +919,19 @@
                 + '<div class="lx-mside">'
                 + '<button type="button" data-m="zin" aria-label="تكبير">+</button><button type="button" data-m="zout" aria-label="تصغير">−</button>'
                 + '<button type="button" data-m="follow" aria-label="تتبّع موقعي">◎</button>'
-                + '<button type="button" data-m="up" class="lx-wide"></button>'
+                + '<button type="button" data-m="rdel" class="lx-wide lx-rdel" aria-label="حذف خط السير">🗑<br>حذف الخط</button>'
                 + '</div>'
-                + '<i id="mpNorth" class="lx-north">N</i>'
+                + '<button type="button" id="mpNorth" data-m="up" class="lx-north" aria-label="اتجاه الخريطة: الشمال أعلى أو اتجاه سيرك أعلى">N</button>'
                 + '<div class="lx-mtool" id="mpX" hidden><span id="mpXt"></span><button type="button" data-m="xgo">🎯 توجّه</button><button type="button" data-m="xmenu" aria-label="خيارات النقطة">⋯</button><button type="button" data-m="xclose" aria-label="إخفاء">✕</button></div>'
                 + '<div class="lx-mtool lx-mmeas" id="mpMeas" hidden><span id="mpMt"></span><button type="button" data-m="mundo">تراجع</button><button type="button" data-m="mclr">مسح</button><button type="button" data-m="mend">إنهاء</button></div>'
                 + '<div class="lx-mbot"><span id="mpScale" class="lx-scale"></span><span id="mpMsg" hidden></span></div>'
                 + '<div id="mpDl" class="lx-mdl" hidden></div></div>'
                 + '<div class="lx-mbar">'
                 + '<button type="button" data-m="route" class="lx-mb-route">🧭 خط السير</button><button type="button" data-m="save" class="lx-mb-save">📍 حفظ المركز</button>'
-                + '<button type="button" data-m="layers">🗺 الطبقة</button><button type="button" data-m="dl">⬇️ تنزيل</button><button type="button" data-m="trip">〰 المسار</button>'
+                + '<button type="button" data-m="layers">🗺 الطبقة</button><button type="button" data-m="trip">〰 المسار</button>'
                 + '<button type="button" data-m="meas">📏 قياس</button><button type="button" data-m="find">🔎 إحداثيات</button>'
                 + '<button type="button" data-m="cov">✅ فحص الحفظ</button><button type="button" data-m="ccopy">📋 نسخ</button>'
-                + '<button type="button" data-m="grid">▦ شبكة</button><button type="button" data-m="rings">◎ حلقات</button>'
+                + '<button type="button" data-m="rings">◎ حلقات</button>'
                 + '</div>'
                 + '<p class="lx-attr"><span id="mpAttr"></span>الخط الأصفر المتقطع = اتجاه مباشر وليس طريقًا. الخريطة للمساعدة فقط؛ البوصلة والسهم يعملان دونها.</p>';
             body.appendChild(host);
@@ -938,7 +944,8 @@
                     case 'zin': animZoom(Math.round(cfg.z) + 1); break;
                     case 'zout': animZoom(Math.round(cfg.z) - 1); break;
                     case 'follow': cfg.follow = !cfg.follow; if (cfg.follow && cfg.z < 12) cfg.z = 15; saveCfg(); redraw(); break;
-                    case 'up': cfg.up = cfg.up === 'head' ? 'north' : 'head'; saveCfg(); redraw(); break;
+                    case 'up': cfg.up = cfg.up === 'head' ? 'north' : 'head'; saveCfg(); redraw(); toast(cfg.up === 'head' ? '⬆ الخريطة تدور مع اتجاه سيرك' : 'N الشمال أعلى الخريطة'); break;
+                    case 'rdel': if (window.GBS_PLUS) GBS_PLUS.routeClear(true); break;
                     case 'layers': layers(); break;
                     case 'save': saveCenter(); break;
                     case 'dl': startDownload(); break;

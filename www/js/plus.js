@@ -115,6 +115,17 @@
         var A = api(); if (A) { var D = A.db(); if (D.sel === 'gbs-route') { D.sel = null; A.persist(); } D.dests = D.dests.filter(function (d) { return d.id !== 'gbs-route'; }); A.persist(); if (A.tab() === 'home') A.repaint(); }
         if (msg) toast(msg); refresh();
     }
+    /* حذف خط السير كله (بعد تأكيد): يوقف التوجّه ويمسح النقاط والطريق المحسوب؛ الوجهات المحفوظة لا تتأثر */
+    function routeClear(ask) {
+        if (!R.pts.length && !R.on) { toast('لا يوجد خط سير'); return; }
+        var go = function () {
+            if (R.on) routeStop();
+            R.pts = []; R.idx = 0; R.plan = null; R.quick = false; R.geo = null; R.s = null;
+            saveR(); offReset(); refresh();
+            toast('🗑 حُذف خط السير');
+        };
+        if (ask && window.showConfirm) showConfirm('حذف خط السير', 'حذف خط السير من الخريطة؟ (الوجهات المحفوظة لا تتأثر)', go); else go();
+    }
     function routeStep(dir) {
         if (!R.on) return;
         var ni = R.idx + dir;
@@ -683,7 +694,7 @@
     });
     window.GBS_PLUS = {
         home: home, update: update,
-        route: function () { return R; }, goTo: goTo, alts: alts, altSheet: altSheet, preview: preview, endPreview: endPreview, useAlt: useAlt, previewInfo: previewInfo, previewing: function () { return !!previewInfo(); }, legOf: legOf, navInfo: navInfo, roadAhead: roadAhead, roadCalc: roadCalc, dec6: dec6, roadBusy: function () { return roadBusy; }, addPt: addPt, routeSheet: routeSheet, routeStart: routeStart, routeStop: routeStop, routeStep: routeStep, routeLeft: routeLeft,
+        route: function () { return R; }, goTo: goTo, alts: alts, altSheet: altSheet, preview: preview, endPreview: endPreview, useAlt: useAlt, previewInfo: previewInfo, previewing: function () { return !!previewInfo(); }, legOf: legOf, navInfo: navInfo, roadAhead: roadAhead, roadCalc: roadCalc, dec6: dec6, roadBusy: function () { return roadBusy; }, addPt: addPt, routeSheet: routeSheet, routeStart: routeStart, routeStop: routeStop, routeClear: routeClear, routeStep: routeStep, routeLeft: routeLeft,
         follow: function () { return FOL ? folLine() : null; }, off: function () { return off; }, offCfg: function () { return OFF; },
         openSos: openSos, closeSos: closeSos, sosOpen: function () { return !!sosEl; }, sosText: function () { var s = sosPos(); return s ? sosText(s) : ''; },
         toUTM: toUTM, fmtUTM: fmtUTM, toMGRS: toMGRS, sunTimes: sunTimes, sunInfo: sunInfo, qibla: qibla, nearest: nearest, dms: dms, bat: function () { return bat; }
