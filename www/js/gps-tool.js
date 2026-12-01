@@ -27,6 +27,8 @@
             + '.gps-tabs{display:flex;gap:6px;margin:2px 0 12px;padding:4px;border-radius:16px;background:var(--surface-2);border:1px solid var(--border)}'
             + '.gps-tab{flex:1;padding:11px 4px;border-radius:12px;font-weight:800;font-size:calc(13.5px * var(--font-scale));color:var(--text-dim);text-align:center}'
             + '.gps-tab.on{background:linear-gradient(180deg,#ffe066,#f2b705);color:#1f1500}'
+            + '.gps-subs{display:flex;gap:6px;margin:0 0 10px}.gps-subs[hidden]{display:none}.gps-sub{flex:1;padding:9px 4px;border-radius:12px;font-weight:800;font-size:calc(13px * var(--font-scale));color:var(--text-dim);text-align:center;background:var(--surface-2);border:1px solid var(--border)}.gps-sub.on{background:rgba(242,183,5,.18);color:#ffd45e;border-color:rgba(242,183,5,.6)}'
+            + '.gps-qbar{position:sticky;top:0;z-index:5;padding:6px 0 8px;background:var(--bg,#070a12)}'
             + '.gps-stat{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:12px;font-size:calc(13.5px * var(--font-scale));font-weight:700;line-height:1.7}'
             + '.gps-dot{width:11px;height:11px;border-radius:50%;background:#8a8f98;flex-shrink:0}'
             + '.gps-loc{display:flex;align-items:center;gap:10px;padding:4px 6px 10px;font-weight:900;font-size:calc(17px * var(--font-scale));line-height:1.5}'
@@ -299,7 +301,8 @@
                 timer: null, raf: 0, dead: false, started: Date.now(), lastRestart: Date.now(), offLoaded: false };
             run = S;
             root.innerHTML = '<div id="gpsFrame">'
-                + '<div class="gps-tabs"><button type="button" class="gps-tab" data-t="home">الرئيسية</button><button type="button" class="gps-tab" data-t="map">الخريطة</button><button type="button" class="gps-tab" data-t="dest">الوجهات</button><button type="button" class="gps-tab" data-t="trip">الرحلات</button><button type="button" class="gps-tab" data-t="info">الحالة</button></div>'
+                + '<div class="gps-tabs"><button type="button" class="gps-tab" data-t="home">الرئيسية</button><button type="button" class="gps-tab" data-t="map">الخريطة</button><button type="button" class="gps-tab" data-t="dest">الوجهات</button></div>'
+                + '<div class="gps-subs" id="gpsSubs" hidden><button type="button" class="gps-sub" data-t="dest">📍 الوجهات</button><button type="button" class="gps-sub" data-t="trip">🧳 الرحلات</button><button type="button" class="gps-sub" data-t="info">📊 الحالة</button></div>'
                 + '<div id="gpsBody"></div></div>';
             const frame = q(root, '#gpsFrame');
             const $ = function (id) { return q(root, '#' + id); };
@@ -1181,13 +1184,13 @@
             /* ---------- تبويب: الوجهات ---------- */
             function destHTML() {
                 /* [تصميم] الإضافة أولًا وبارزة، ثم «الوجهة الحالية» منفصلة، ثم «كل الوجهات» (أُزيل تكرار «المحفوظة مؤخرًا») */
-                return '<div class="gps-dtop"><div class="gps-dcount"><b>الوجهات</b><em id="gpsDCount">' + db().dests.length + '</em></div>'
+                return '<div class="gps-qbar">' + '<div class="gps-row" style="margin:0"><input class="gps-in" id="gpsQ" placeholder="اسم مكان، أو إحداثيات، أو رابط خرائط جوجل" enterkeyhint="search" autocomplete="off"><button type="button" class="btn btn-primary" id="gpsGo" style="flex:0 0 auto;padding:0 20px">بحث</button></div>' + '</div>'
+                    + '<div id="gpsRes"></div>'
+                    + '<div class="gps-dtop"><div class="gps-dcount"><b>الوجهات</b><em id="gpsDCount">' + db().dests.length + '</em></div>'
                     + '<button type="button" class="gps-add" id="gpsSave" disabled><span>+ إضافة وجهة</span><small>حفظ موقعك الحالي</small></button></div>'
                     + '<div id="gpsRecent"></div>'
                     + '<div id="gpsEdSlot"></div><div class="gps-list" id="gpsList" style="margin-top:0;margin-bottom:12px"></div><div id="gpsPerm"></div>' + statHTML()
-                    + '<div class="gps-row" style="margin-top:0"><input class="gps-in" id="gpsQ" placeholder="اسم مكان، أو إحداثيات، أو رابط خرائط جوجل" enterkeyhint="search" autocomplete="off"><button type="button" class="btn btn-primary" id="gpsGo" style="flex:0 0 auto;padding:0 20px">بحث</button></div>'
-                    + '<p class="gps-note">البحث بالاسم يحتاج إنترنت (ويُرتّب الأقرب لموقعك أولًا). الإحداثيات بصيغة عشرية (15.5007, 32.5599) أو درجات (15°30′02″N 32°33′21″E) وروابط خرائط جوجل وOpenStreetMap الكاملة تعمل بدون إنترنت.</p>'
-                    + '<div id="gpsRes"></div>';
+                    + '<p class="gps-note">البحث بالاسم يحتاج إنترنت (ويُرتّب الأقرب لموقعك أولًا). الإحداثيات بصيغة عشرية (15.5007, 32.5599) أو درجات (15°30′02″N 32°33′21″E) وروابط خرائط جوجل وOpenStreetMap الكاملة تعمل بدون إنترنت.</p>';
             }
             function sortedDests() {
                 const D = db(), arr = D.dests.slice();
@@ -1776,11 +1779,17 @@
                 }
             }
             /* ---------- التبديل بين التبويبات ---------- */
+            /* الرحلات والحالة صارتا داخل تبويب «الوجهات»: يُضاء تبويبه، ويظهر شريط فرعي للتنقل بين الثلاثة */
+            function markTabs() {
+                const grp = S.tab === 'dest' || S.tab === 'trip' || S.tab === 'info';
+                qa(root, '.gps-tab').forEach(function (b) { const t = b.getAttribute('data-t'); b.classList.toggle('on', t === S.tab || (t === 'dest' && grp)); });
+                const sb = $('gpsSubs'); if (sb) { sb.hidden = !grp; qa(sb, '.gps-sub').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-t') === S.tab); }); }
+            }
             function paintBody() {
                 const body = $('gpsBody');
                 if (!body)
                     return;
-                qa(root, '.gps-tab').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-t') === S.tab); });
+                markTabs();
                 if (S.tab === 'home') {
                     body.innerHTML = homeHTML();
                     S.angs = {};
@@ -1801,7 +1810,7 @@
                 }
                 else {
                     S.tab = 'info';
-                    qa(root, '.gps-tab').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-t') === S.tab); });
+                    markTabs();
                     body.innerHTML = infoHTML();
                     bindInfo();
                 }
@@ -1867,7 +1876,7 @@
                     updInfo();
                 extTick();
             }
-            qa(root, '.gps-tab').forEach(function (b) { b.addEventListener('click', function () { go(b.getAttribute('data-t')); }); });
+            qa(root, '.gps-tab, .gps-sub').forEach(function (b) { b.addEventListener('click', function () { go(b.getAttribute('data-t')); }); });
             /* ---------- التشغيل ---------- */
             window.addEventListener('deviceorientationabsolute', onOri, true);
             window.addEventListener('deviceorientation', onOri, true);

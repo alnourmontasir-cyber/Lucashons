@@ -816,6 +816,20 @@
         document.getElementById('sheetBackdrop').classList.add('active');
         return b;
     }
+    /* قائمة «⋯»: كل بقية أدوات الخريطة بأزرار كبيرة؛ كل زر ينفّذ زره الأصلي (المخفي) فتبقى الوظائف كما هي */
+    function moreMenu() {
+        var hb = host.querySelectorAll('.lx-mmore button');
+        var html = '<div class="lx-more">' + Array.prototype.map.call(hb, function (x, i) {
+            return '<button type="button" class="btn btn-ghost lx-mi' + (x.classList.contains('on') ? ' on' : '') + (x.getAttribute('data-m') === 'rdel' ? ' danger' : '') + '" data-mi="' + i + '">' + esc(x.textContent) + '</button>';
+        }).join('') + '</div>';
+        var b = sheet('أدوات الخريطة', html);
+        b.querySelector('.lx-more').addEventListener('click', function (e) {
+            var k = e.target.closest('[data-mi]'); if (!k) return;
+            var tgt = hb[+k.getAttribute('data-mi')];
+            document.getElementById('sheetBackdrop').classList.remove('active');
+            setTimeout(function () { tgt.click(); }, 60);
+        });
+    }
     function layers() {
         var b = sheet('طبقة الخريطة', Object.keys(SRC).map(function (k) {
             return '<label class="lx-radio"><input type="radio" name="mpsrc" value="' + k + '"' + (cfg.src === k ? ' checked' : '') + '> ' + esc(SRC[k].name) + '</label>';
@@ -919,20 +933,22 @@
                 + '<div class="lx-mside">'
                 + '<button type="button" data-m="zin" aria-label="تكبير">+</button><button type="button" data-m="zout" aria-label="تصغير">−</button>'
                 + '<button type="button" data-m="follow" aria-label="تتبّع موقعي">◎</button>'
-                + '<button type="button" data-m="rdel" class="lx-wide lx-rdel" aria-label="حذف خط السير">🗑<br>حذف الخط</button>'
+                + '<button type="button" data-m="sos" class="lx-wide lx-sosb" aria-label="استغاثة SOS">🆘<br>SOS</button>'
                 + '</div>'
                 + '<button type="button" id="mpNorth" data-m="up" class="lx-north" aria-label="اتجاه الخريطة: الشمال أعلى أو اتجاه سيرك أعلى">N</button>'
-                + '<div class="lx-mtool" id="mpX" hidden><span id="mpXt"></span><button type="button" data-m="xgo">🎯 توجّه</button><button type="button" data-m="xmenu" aria-label="خيارات النقطة">⋯</button><button type="button" data-m="xclose" aria-label="إخفاء">✕</button></div>'
+                + '<div class="lx-mtool" id="mpX" hidden><span id="mpXt"></span><button type="button" data-m="xsave" class="xs">📍 حفظ</button><button type="button" data-m="xgo">🎯 توجّه</button><button type="button" data-m="xmenu" aria-label="خيارات النقطة">⋯</button><button type="button" data-m="xclose" aria-label="إخفاء">✕</button></div>'
                 + '<div class="lx-mtool lx-mmeas" id="mpMeas" hidden><span id="mpMt"></span><button type="button" data-m="mundo">تراجع</button><button type="button" data-m="mclr">مسح</button><button type="button" data-m="mend">إنهاء</button></div>'
                 + '<div class="lx-mbot"><span id="mpScale" class="lx-scale"></span><span id="mpMsg" hidden></span></div>'
                 + '<div id="mpDl" class="lx-mdl" hidden></div></div>'
                 + '<div class="lx-mbar">'
-                + '<button type="button" data-m="route" class="lx-mb-route">🧭 خط السير</button><button type="button" data-m="save" class="lx-mb-save">📍 حفظ المركز</button>'
-                + '<button type="button" data-m="layers">🗺 الطبقة</button><button type="button" data-m="trip">〰 المسار</button>'
+                + '<button type="button" data-m="route" class="lx-mb-route">🧭 خط السير</button><button type="button" data-m="dests" class="lx-mb-dest">📍 الوجهات</button>'
+                + '<button type="button" data-m="more" class="lx-mb-more" aria-label="المزيد من الأدوات">⋯</button>'
+                + '<div class="lx-mmore" hidden>'
+                + '<button type="button" data-m="save">📍 حفظ المركز</button><button type="button" data-m="layers">🗺 الطبقة</button><button type="button" data-m="trip">〰 المسار</button>'
                 + '<button type="button" data-m="meas">📏 قياس</button><button type="button" data-m="find">🔎 إحداثيات</button>'
                 + '<button type="button" data-m="cov">✅ فحص الحفظ</button><button type="button" data-m="ccopy">📋 نسخ</button>'
-                + '<button type="button" data-m="rings">◎ حلقات</button>'
-                + '</div>'
+                + '<button type="button" data-m="rings">◎ حلقات</button><button type="button" data-m="rdel">🗑 حذف خط السير</button>'
+                + '</div></div>'
                 + '<p class="lx-attr"><span id="mpAttr"></span>الخط الأصفر المتقطع = اتجاه مباشر وليس طريقًا. الخريطة للمساعدة فقط؛ البوصلة والسهم يعملان دونها.</p>';
             body.appendChild(host);
             cv = host.querySelector('canvas'); ctx = cv.getContext('2d');
@@ -945,6 +961,10 @@
                     case 'zout': animZoom(Math.round(cfg.z) - 1); break;
                     case 'follow': cfg.follow = !cfg.follow; if (cfg.follow && cfg.z < 12) cfg.z = 15; saveCfg(); redraw(); break;
                     case 'up': cfg.up = cfg.up === 'head' ? 'north' : 'head'; saveCfg(); redraw(); toast(cfg.up === 'head' ? '⬆ الخريطة تدور مع اتجاه سيرك' : 'N الشمال أعلى الخريطة'); break;
+                    case 'sos': if (window.GBS_PLUS) GBS_PLUS.openSos(); break;
+                    case 'dests': api().go('dest'); break;
+                    case 'more': moreMenu(); break;
+                    case 'xsave': if (lp) saveCenter(); break;
                     case 'rdel': if (window.GBS_PLUS) GBS_PLUS.routeClear(true); break;
                     case 'layers': layers(); break;
                     case 'save': saveCenter(); break;

@@ -69,6 +69,7 @@
         pin: '<path d="M12 21.5s7-6.6 7-11.8A7 7 0 0 0 5 9.7c0 5.2 7 11.8 7 11.8z"/><circle cx="12" cy="9.7" r="2.5"/>',
         route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16"/>'
     };
+    IC.share = '<circle cx="18" cy="5.5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="18.5" r="2.6"/><path d="M8.3 10.7l7.4-4M8.3 13.3l7.4 4"/>';
     function svg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>'; }
     var TRAVEL = { auto: { i: 'auto', t: 'تلقائي' }, car: { i: 'car', t: 'سيارة' }, walk: { i: 'walk', t: 'مشي' } };
     function cellOf(body, id) { var b = body.querySelector('#' + id); return b ? b.closest('.gps-cell') : null; }
@@ -96,7 +97,7 @@
             + '<div class="lx-rail r1">'
             + '<button type="button" data-x="zoom" title="حجم البوصلة" aria-label="حجم البوصلة"><i>' + svg('zoom') + '</i><span>الحجم</span></button>'
             + '<button type="button" data-x="travel" title="وضع التنقل (لتقدير الوقت)" aria-label="وضع التنقل"><i id="xTrI">' + svg(T0.i) + '</i><span id="xTrT">' + T0.t + '</span></button>'
-            + '<button type="button" data-x="reset" title="إعادة ضبط معايرة البوصلة" aria-label="إعادة ضبط البوصلة"><i>' + svg('cal') + '</i><span>معايرة</span></button>'
+            + '<button type="button" data-x="share" title="مشاركة موقعي" aria-label="مشاركة موقعي"><i>' + svg('share') + '</i><span>مشاركة</span></button>'
             + '</div><div class="lx-rail r2">'
             + '<button type="button" data-x="desert" title="وضع الصحراء" aria-label="وضع الصحراء"><i>' + svg('desert') + '</i><span>صحراء</span></button>'
             + '<button type="button" data-x="nav" class="' + (sel ? 'on' : '') + '" title="' + (sel ? 'إيقاف التوجيه' : 'بدء التوجيه') + '" aria-label="التوجيه"><i>' + svg(sel ? 'stop' : 'go') + '</i><span>' + (sel ? 'إيقاف' : 'توجيه') + '</span></button>'
@@ -120,7 +121,10 @@
         panel.appendChild(act);
         var hs = body.querySelector('#gpsHomeSave'), sh = body.querySelector('#gpsShare'), hb = body.querySelector('#gpsHomeBox');
         if (hs) { hs.removeAttribute('style'); act.appendChild(hs); }
-        if (sh) act.appendChild(sh);
+        if (sh) { sh.style.display = 'none'; act.appendChild(sh); }
+        var mg = document.createElement('button'); mg.type = 'button'; mg.setAttribute('data-x', 'map'); mg.id = 'xMapGo'; mg.setAttribute('aria-label', 'متابعة من الخريطة');
+        mg.innerHTML = '🗺 متابعة من الخريطة'; act.appendChild(mg);
+        mg.addEventListener('click', onDash);
         if (hb) panel.appendChild(hb);
         var strip = document.createElement('div');
         strip.className = 'lx-strip';
@@ -153,6 +157,9 @@
             A.setOpt('travel', nx === 'auto' ? null : nx);
             b.querySelector('#xTrI').innerHTML = svg(TRAVEL[nx].i); set2(b.querySelector('#xTrT'), TRAVEL[nx].t);
             toast('وضع التنقل: ' + TRAVEL[nx].t + ' — يُستعمل لتقدير الوقت حين لا تتوفر سرعتك الحالية');
+        } else if (k === 'share') {
+            var gsh = document.getElementById('gpsShare'); if (gsh && !gsh.disabled) gsh.click(); else toast('بانتظار تحديد موقعك…');
+        } else if (k === 'map') { A.go('map');
         } else if (k === 'reset') {
             showConfirm('إعادة ضبط البوصلة', 'سيُمسح تصحيح الاتجاه المحفوظ، ويعاير التطبيق البوصلة من جديد بعد دقيقة مشي أو قيادة. متابعة؟', function () { A.resetCal(); updHome(); });
         } else if (k === 'desert') openDesert();
