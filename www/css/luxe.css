@@ -955,3 +955,23 @@ html.ab-lock,html.ab-lock body{overflow:hidden}
 button.lx-north{padding:0;font-size:14px;cursor:pointer;z-index:2}
 button.lx-north.on{color:#1f1500;background:var(--lx-gold-grad);border-color:transparent}
 .lx-mapwrap{height:calc(100dvh - 180px - var(--lx-nav-h) - env(safe-area-inset-bottom))}
+
+/* ===== v17: زر «متابعة من الخريطة» في الرئيسية ===== */
+.lx-dash .lx-act #xMapGo{min-width:0;min-height:48px;border-radius:14px;font-weight:800;font-size:14px;color:var(--lx-gold);background:linear-gradient(170deg,var(--lx-navy-3),var(--lx-navy));border:1.5px solid rgba(242,183,5,.55)}
+.lx-dash .lx-act #xMapGo:active{transform:scale(.97)}
+
+/* ===== v18: شريط الخريطة: خط السير + الوجهات + ⋯ ؛ SOS ؛ حفظ/توجّه بالضغط المطول ===== */
+.lx-mbar{display:grid;grid-template-columns:2fr 1.3fr 56px;gap:8px}
+.lx-mbar button{grid-column:auto;min-height:52px}
+.lx-mbar .lx-mb-route{grid-column:auto;font-size:16px;min-height:52px;border-radius:14px}
+.lx-mbar .lx-mb-dest{grid-column:auto;font-size:14px;min-height:52px;border-radius:14px}
+.lx-mbar .lx-mb-more{grid-column:auto;font-size:26px;font-weight:900;line-height:1;padding:0;border-radius:14px}
+.lx-mbar .lx-mmore{display:none}
+.lx-more{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lx-more .lx-mi{min-height:56px;font-size:15px;font-weight:800;border-radius:14px}
+.lx-more .lx-mi.on{background:rgba(242,183,5,.2);border-color:var(--lx-gold,#d6aa3c);color:#ffd45e}
+.lx-more .lx-mi.danger{color:#ff8a7a;border-color:rgba(255,107,91,.55);grid-column:1/-1}
+.lx-mside button.lx-sosb{font-size:12px;font-weight:900;line-height:1.1;color:#fff;background:linear-gradient(180deg,#e0342b,#a81810);border-color:rgba(255,160,150,.7)}
+#mpX button.xs{background:linear-gradient(180deg,#ffe066,#f2b705);color:#1f1500;font-weight:800}
+#mpX{gap:8px}#mpX button{min-height:46px;font-size:15px;padding:0 14px}
+.lx-mapwrap{height:calc(100dvh - 160px - var(--lx-nav-h) - env(safe-area-inset-bottom))}
