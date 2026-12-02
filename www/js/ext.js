@@ -159,7 +159,11 @@
             toast('وضع التنقل: ' + TRAVEL[nx].t + ' — يُستعمل لتقدير الوقت حين لا تتوفر سرعتك الحالية');
         } else if (k === 'share') {
             var gsh = document.getElementById('gpsShare'); if (gsh && !gsh.disabled) gsh.click(); else toast('بانتظار تحديد موقعك…');
-        } else if (k === 'map') { A.go('map');
+        } else if (k === 'map') {
+            /* وجهة محددة في الرئيسية ← يرسم لها خط سير مباشرة ثم يفتح الخريطة */
+            var sd = A.live().sel, P = window.GBS_PLUS;
+            if (sd && sd.id !== 'gbs-route' && isFinite(sd.lat) && isFinite(sd.lng) && P && P.goTo) P.goTo(sd);
+            A.go('map');
         } else if (k === 'reset') {
             showConfirm('إعادة ضبط البوصلة', 'سيُمسح تصحيح الاتجاه المحفوظ، ويعاير التطبيق البوصلة من جديد بعد دقيقة مشي أو قيادة. متابعة؟', function () { A.resetCal(); updHome(); });
         } else if (k === 'desert') openDesert();

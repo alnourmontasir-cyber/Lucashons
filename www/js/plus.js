@@ -189,7 +189,7 @@
     /* الرئيسي: أقصر طريق مع السماح الكامل بالطرق الترابية + بدائل يقترحها الخادم */
     function valhalla(a, b) { return vq(a, b, { use_tracks: 1, shortest: true, exclude_unpaved: false, use_ferry: 0 }, 3); }
     /* اقتراح إضافي يفضّل الطرق الترابية والصغيرة ويتجنب الطرق السريعة */
-    function valhallaDirt(a, b) { return vq(a, b, { use_tracks: 1, use_highways: 0, use_living_streets: 1, exclude_unpaved: false, use_ferry: 0 }, 0); }
+    function valhallaDirt(a, b) { return vq(a, b, { use_tracks: 1, use_highways: 0, use_primary: 0, use_living_streets: 1, service_penalty: 0, exclude_unpaved: false, use_ferry: 0 }, 0); }
     /* اقتراح «آمن»: يفضّل الطرق الرئيسية المعروفة ويقلّل المسارات الترابية الضعيفة */
     function valhallaSafe(a, b) { return vq(a, b, { use_tracks: 0.2, use_highways: 1, use_living_streets: 0.3, use_ferry: 0 }, 0); }
     var ALT_MAX = 4;
