@@ -26,7 +26,7 @@
     };
     var cfg = load(); saveCfg();
     function load() {
-        var d = { src: 'osm', custom: '', lat: null, lng: null, z: 13, up: 'north', follow: true, hd: false, mtkey: '', grid: false, rings: false };
+        var d = { past: true, src: 'osm', custom: '', lat: null, lng: null, z: 13, up: 'north', follow: true, hd: false, mtkey: '', grid: false, rings: false };
         var o = null;
         try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && typeof o === 'object') Object.assign(d, o); else o = null; } catch (e) { o = null; }
         /* مفتاح MapTiler المدمج بطلب صاحب التطبيق. أول تشغيل بعد التحديث: يُضبط المفتاح وتُختار طبقة القمر الصناعي + الأسماء.
@@ -310,6 +310,18 @@
         if (!s.url) drawGrid(cx, cy, zi, rad);
         var P = function (la, lo) { return [wx(lo, zi) - cx, wy(la, zi) - cy]; };
         var k = 1 / sc;
+        /* آثار رحلاتي السابقة: خط أخضر رفيع كمرجع للطرق التي سلكتها سيارتك فوق صورة القمر الصناعي */
+        if (cfg.past !== false) {
+            var PT = window.GBS_TRIPS, pl = PT && PT.list ? PT.list().slice(0, 20) : [];
+            ctx.save(); ctx.strokeStyle = 'rgba(120,255,160,.7)'; ctx.lineWidth = 2.2 * k; ctx.lineJoin = ctx.lineCap = 'round';
+            pl.forEach(function (tr) {
+                if (!tr || !tr.pts || tr === focusTrip || tr.pts.length < 2) return;
+                var seg = null; ctx.beginPath();
+                for (var i = 0; i < tr.pts.length; i++) { var q = P(tr.pts[i][0], tr.pts[i][1]); if (tr.pts[i][6] !== seg || i === 0) { ctx.moveTo(q[0], q[1]); seg = tr.pts[i][6]; } else ctx.lineTo(q[0], q[1]); }
+                ctx.stroke();
+            });
+            ctx.restore();
+        }
         /* رحلة من السجل */
         if (focusTrip && focusTrip.pts) line(focusTrip.pts, P, '#52c7ff', 4 * k);
         /* الرحلة الجارية */
@@ -936,7 +948,7 @@
                 + '<button type="button" data-m="sos" class="lx-wide lx-sosb" aria-label="استغاثة SOS">🆘<br>SOS</button>'
                 + '</div>'
                 + '<button type="button" id="mpNorth" data-m="up" class="lx-north" aria-label="اتجاه الخريطة: الشمال أعلى أو اتجاه سيرك أعلى">N</button>'
-                + '<div class="lx-mtool" id="mpX" hidden><span id="mpXt"></span><button type="button" data-m="xsave" class="xs">📍 حفظ</button><button type="button" data-m="xgo">🎯 توجّه</button><button type="button" data-m="xmenu" aria-label="خيارات النقطة">⋯</button><button type="button" data-m="xclose" aria-label="إخفاء">✕</button></div>'
+                + '<div class="lx-mtool" id="mpX" hidden><span id="mpXt"></span><button type="button" data-m="xsave" class="xs">📍 حفظ</button><button type="button" data-m="xgo">🎯 توجّه</button><button type="button" data-m="xadd">➕ للمسار</button><button type="button" data-m="xmenu" aria-label="خيارات النقطة">⋯</button><button type="button" data-m="xclose" aria-label="إخفاء">✕</button></div>'
                 + '<div class="lx-mtool lx-mmeas" id="mpMeas" hidden><span id="mpMt"></span><button type="button" data-m="mundo">تراجع</button><button type="button" data-m="mclr">مسح</button><button type="button" data-m="mend">إنهاء</button></div>'
                 + '<div class="lx-mbot"><span id="mpScale" class="lx-scale"></span><span id="mpMsg" hidden></span></div>'
                 + '<div id="mpDl" class="lx-mdl" hidden></div></div>'
@@ -947,7 +959,7 @@
                 + '<button type="button" data-m="save">📍 حفظ المركز</button><button type="button" data-m="layers">🗺 الطبقة</button><button type="button" data-m="trip">〰 المسار</button>'
                 + '<button type="button" data-m="meas">📏 قياس</button><button type="button" data-m="find">🔎 إحداثيات</button>'
                 + '<button type="button" data-m="cov">✅ فحص الحفظ</button><button type="button" data-m="ccopy">📋 نسخ</button>'
-                + '<button type="button" data-m="rings">◎ حلقات</button><button type="button" data-m="rdel">🗑 حذف خط السير</button>'
+                + '<button type="button" data-m="rings">◎ حلقات</button><button type="button" data-m="past" class="' + (cfg.past !== false ? 'on' : '') + '">👣 آثار رحلاتي</button><button type="button" data-m="rdel">🗑 حذف خط السير</button>'
                 + '</div></div>'
                 + '<p class="lx-attr"><span id="mpAttr"></span>الخط الأصفر المتقطع = اتجاه مباشر وليس طريقًا. الخريطة للمساعدة فقط؛ البوصلة والسهم يعملان دونها.</p>';
             body.appendChild(host);
@@ -964,6 +976,8 @@
                     case 'sos': if (window.GBS_PLUS) GBS_PLUS.openSos(); break;
                     case 'dests': api().go('dest'); break;
                     case 'more': moreMenu(); break;
+                    case 'xadd': if (lp && window.GBS_PLUS) { GBS_PLUS.addPt({ lat: lp.lat, lng: lp.lng, name: 'نقطة ' + (GBS_PLUS.route().pts.length + 1) }); lp = null; redraw(); } break;
+                    case 'past': cfg.past = cfg.past === false; saveCfg(); redraw(); toast(cfg.past ? '👣 آثار رحلاتي تظهر على الخريطة' : 'آثار رحلاتي مخفية'); { var pb = host.querySelector('[data-m="past"]'); if (pb) pb.classList.toggle('on', cfg.past !== false); } break;
                     case 'xsave': if (lp) saveCenter(); break;
                     case 'rdel': if (window.GBS_PLUS) GBS_PLUS.routeClear(true); break;
                     case 'layers': layers(); break;
