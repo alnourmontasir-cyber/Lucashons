@@ -1,9 +1,9 @@
 /* عامل الخدمة: يخزّن ملفات التطبيق ليعمل بدون إنترنت. البحث بالاسم (nominatim) يبقى عبر الشبكة دائمًا. */
-const CACHE = 'gbs-v23';
+const CACHE = 'gbs-v24';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/luxe.css',
-  'js/shim.js', 'js/geo.js', 'js/store.js', 'js/gps-tool.js', 'js/trips.js', 'js/offmap.js', 'js/map.js', 'js/ext.js', 'js/plus.js', 'js/about.js', 'js/luxe.js', 'js/app.js', 'js/back.js',
+  'js/shim.js', 'js/geo.js', 'js/store.js', 'js/gps-tool.js', 'js/trips.js', 'js/offmap.js', 'js/tracks.js', 'js/map.js', 'js/ext.js', 'js/plus.js', 'js/about.js', 'js/luxe.js', 'js/app.js', 'js/back.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'
 ];
 self.addEventListener('install', e => {
