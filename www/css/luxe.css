@@ -975,3 +975,10 @@ button.lx-north.on{color:#1f1500;background:var(--lx-gold-grad);border-color:tra
 #mpX button.xs{background:linear-gradient(180deg,#ffe066,#f2b705);color:#1f1500;font-weight:800}
 #mpX{gap:8px}#mpX button{min-height:46px;font-size:15px;padding:0 14px}
 .lx-mapwrap{height:calc(100dvh - 160px - var(--lx-nav-h) - env(safe-area-inset-bottom))}
+
+/* v19: صندوق البحث في الوجهات: تباين عالٍ وظاهر دائمًا */
+.gps-qbar{padding:8px 0 10px;background:var(--bg,#070a12);box-shadow:0 8px 10px -8px rgba(0,0,0,.8)}
+#gpsQ{background:#fff;color:#0a1020;border:2px solid var(--lx-gold,#f2b705);font-size:16px;font-weight:600;min-height:52px}
+#gpsQ::placeholder{color:#4a5568;opacity:1;font-weight:500}
+#gpsQ:focus{border-color:#ffd54a;box-shadow:0 0 0 4px rgba(242,183,5,.35)}
+#gpsGo{min-height:52px;font-weight:800}
