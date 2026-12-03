@@ -87,7 +87,15 @@
     function saveR() { SV('gbs.route', R); }
     function routeTarget(silent) {
         var A = api(), p = R.pts[R.idx]; if (!A || !p) return;
-        A.upsertDest({ id: 'gbs-route', name: 'خط السير ' + (R.idx + 1) + '/' + R.pts.length + ': ' + p.name, emoji: '🧭', lat: p.lat, lng: p.lng });
+        /* وجهة محفوظة: نختارها هي نفسها (نفس الاسم في الرئيسية والخريطة) بدل وجهة وسيطة */
+        if (p.did && A.db().dests.some(function (d) { return d.id === p.did; })) {
+            A.db().dests = A.db().dests.filter(function (d) { return d.id !== 'gbs-route'; });
+            R.minD = null; saveR();
+            if (A.select) A.select(p.did); else { A.db().sel = p.did; A.persist(); }
+            if (!silent) toast('التالي: ' + p.name + ' (' + (R.idx + 1) + '/' + R.pts.length + ')');
+            return;
+        }
+        A.upsertDest({ id: 'gbs-route', name: (R.quick || p.did) ? p.name : 'خط السير ' + (R.idx + 1) + '/' + R.pts.length + ': ' + p.name, emoji: p.did ? (p.emoji || '📍') : '🧭', lat: p.lat, lng: p.lng });
         R.minD = null; saveR();
         if (A.select) A.select('gbs-route'); else { A.db().sel = 'gbs-route'; A.persist(); }
         if (!silent) toast('التالي: ' + p.name + ' (' + (R.idx + 1) + '/' + R.pts.length + ')');
@@ -104,15 +112,16 @@
     function goTo(p) {
         if (!me() && !R.s) toast('بانتظار إشارة GPS لحساب الطريق…');
         if (!R.quick) R.plan = R.pts.length ? { pts: R.pts.slice(), rad: R.rad } : null;
-        R.pts = [{ lat: +(+p.lat).toFixed(6), lng: +(+p.lng).toFixed(6), name: String(p.name || 'نقطة').slice(0, 40), emoji: p.emoji || '🎯' }];
+        R.pts = [{ lat: +(+p.lat).toFixed(6), lng: +(+p.lng).toFixed(6), name: String(p.name || 'نقطة').slice(0, 40), emoji: p.emoji || '🎯', did: p.did || undefined }];
         R.quick = true; R.on = false; saveR();
         routeStart();
     }
     function routeStop(msg) {
         R.on = false; roadGen++; roadBusy = false; roadMsg = ''; pvw = null;
+        var qd = R.quick && R.pts[0] && R.pts[0].did;
         if (R.quick) { R.pts = R.plan ? R.plan.pts : []; R.quick = false; R.plan = null; R.geo = null; R.idx = 0; }
         saveR(); offReset();
-        var A = api(); if (A) { var D = A.db(); if (D.sel === 'gbs-route') { D.sel = null; A.persist(); } D.dests = D.dests.filter(function (d) { return d.id !== 'gbs-route'; }); A.persist(); if (A.tab() === 'home') A.repaint(); }
+        var A = api(); if (A) { var D = A.db(); if (D.sel === 'gbs-route' || (qd && D.sel === qd)) { D.sel = null; A.persist(); } D.dests = D.dests.filter(function (d) { return d.id !== 'gbs-route'; }); A.persist(); if (A.tab() === 'home') A.repaint(); }
         if (msg) toast(msg); refresh();
     }
     /* حذف خط السير كله (بعد تأكيد): يوقف التوجّه ويمسح النقاط والطريق المحسوب؛ الوجهات المحفوظة لا تتأثر */

@@ -1356,6 +1356,13 @@
                 db().sel = id;
                 persist();
                 S.arrived = false;
+                /* ازدواج الوجهات: اختيار وجهة محفوظة يرسم خط سيرها على الخريطة مباشرة */
+                try {
+                    const sd = db().dests.find(function (x) { return x.id === id; }), P = window.GBS_PLUS;
+                    if (sd && !/^gbs-/.test(sd.id) && isFinite(sd.lat) && isFinite(sd.lng) && P && P.goTo)
+                        P.goTo({ lat: sd.lat, lng: sd.lng, name: sd.name, emoji: sd.emoji || '📍', did: sd.id });
+                }
+                catch (e) { }
                 go('home');
             }
             function bindDest() {

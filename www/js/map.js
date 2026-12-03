@@ -322,6 +322,17 @@
             });
             ctx.restore();
         }
+        /* الطرق الترابية (OSM track) تلقائيًا بلون برتقالي مميز */
+        if (cfg.tracks !== false && window.GBS_TRACKS && zi >= 9) {
+            try {
+                var TK = window.GBS_TRACKS, tw = TK.view(latOf(cy + rad, zi), lngOf(cx - rad, zi), latOf(cy - rad, zi), lngOf(cx + rad, zi));
+                if (tw.length) {
+                    ctx.save(); ctx.strokeStyle = '#ff8a1f'; ctx.lineWidth = (zi >= 13 ? 2.4 : 1.6) * k; ctx.lineJoin = ctx.lineCap = 'round'; ctx.beginPath();
+                    tw.forEach(function (ws) { ws.forEach(function (way) { for (var i = 0; i < way.length; i++) { var q = P(way[i][0], way[i][1]); if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); } }); });
+                    ctx.stroke(); ctx.restore();
+                }
+            } catch (e) { }
+        }
         /* رحلة من السجل */
         if (focusTrip && focusTrip.pts) line(focusTrip.pts, P, '#52c7ff', 4 * k);
         /* الرحلة الجارية */
@@ -674,11 +685,12 @@
         ['grid', 'rings'].forEach(function (g) { var gb = host.querySelector('[data-m="' + g + '"]'); if (gb) gb.classList.toggle('on', !!cfg[g]); });
         var rbn = host.querySelector('[data-m="route"]'), X = window.GBS_PLUS; if (rbn && X) rbn.classList.toggle('on', !!X.route().on);
     }
+    if (window.GBS_TRACKS) window.GBS_TRACKS.onNew(redraw);
     function setT(el, t) { if (el && el.textContent !== t) el.textContent = t; }
     function navTo(p, name) {
         var A = api(); if (!A) return;
         /* «توجّه» = خط سير على الطرق إلى النقطة (يظهر على الخريطة والرئيسية)، ونبقى في الخريطة للمتابعة */
-        if (window.GBS_PLUS && window.GBS_PLUS.goTo) { closeSheet(); window.GBS_PLUS.goTo({ lat: p.lat, lng: p.lng, name: name || 'نقطة من الخريطة', emoji: '🎯' }); redraw(); return; }
+        if (window.GBS_PLUS && window.GBS_PLUS.goTo) { closeSheet(); var nd0 = name ? null : nearDest(p); window.GBS_PLUS.goTo(nd0 ? { lat: nd0.lat, lng: nd0.lng, name: nd0.name, emoji: nd0.emoji || '📍', did: nd0.id } : { lat: p.lat, lng: p.lng, name: name || 'نقطة من الخريطة', emoji: '🎯' }); redraw(); return; }
         var d = A.upsertDest({ id: 'gbs-mappt', name: name || 'نقطة من الخريطة', emoji: '🎯', lat: p.lat, lng: p.lng });
         closeSheet(); A.pickDest(d.id); toast('السهم الآن يشير إلى النقطة');
     }
@@ -948,7 +960,7 @@
                 + '<button type="button" data-m="sos" class="lx-wide lx-sosb" aria-label="استغاثة SOS">🆘<br>SOS</button>'
                 + '</div>'
                 + '<button type="button" id="mpNorth" data-m="up" class="lx-north" aria-label="اتجاه الخريطة: الشمال أعلى أو اتجاه سيرك أعلى">N</button>'
-                + '<div class="lx-mtool" id="mpX" hidden><span id="mpXt"></span><button type="button" data-m="xsave" class="xs">📍 حفظ</button><button type="button" data-m="xgo">🎯 توجّه</button><button type="button" data-m="xadd">➕ للمسار</button><button type="button" data-m="xmenu" aria-label="خيارات النقطة">⋯</button><button type="button" data-m="xclose" aria-label="إخفاء">✕</button></div>'
+                + '<div class="lx-mtool" id="mpX" hidden><span id="mpXt"></span><button type="button" data-m="xsave" class="xs">📍 حفظ</button><button type="button" data-m="xgo">🎯 توجّه</button><button type="button" data-m="xmenu" aria-label="خيارات النقطة">⋯</button><button type="button" data-m="xclose" aria-label="إخفاء">✕</button></div>'
                 + '<div class="lx-mtool lx-mmeas" id="mpMeas" hidden><span id="mpMt"></span><button type="button" data-m="mundo">تراجع</button><button type="button" data-m="mclr">مسح</button><button type="button" data-m="mend">إنهاء</button></div>'
                 + '<div class="lx-mbot"><span id="mpScale" class="lx-scale"></span><span id="mpMsg" hidden></span></div>'
                 + '<div id="mpDl" class="lx-mdl" hidden></div></div>'
@@ -959,7 +971,7 @@
                 + '<button type="button" data-m="save">📍 حفظ المركز</button><button type="button" data-m="layers">🗺 الطبقة</button><button type="button" data-m="trip">〰 المسار</button>'
                 + '<button type="button" data-m="meas">📏 قياس</button><button type="button" data-m="find">🔎 إحداثيات</button>'
                 + '<button type="button" data-m="cov">✅ فحص الحفظ</button><button type="button" data-m="ccopy">📋 نسخ</button>'
-                + '<button type="button" data-m="rings">◎ حلقات</button><button type="button" data-m="past" class="' + (cfg.past !== false ? 'on' : '') + '">👣 آثار رحلاتي</button><button type="button" data-m="rdel">🗑 حذف خط السير</button>'
+                + '<button type="button" data-m="rings">◎ حلقات</button><button type="button" data-m="past" class="' + (cfg.past !== false ? 'on' : '') + '">👣 آثار رحلاتي</button><button type="button" data-m="tracks" class="' + (cfg.tracks !== false ? 'on' : '') + '">🟠 الطرق الترابية</button><button type="button" data-m="rdel">🗑 حذف خط السير</button>'
                 + '</div></div>'
                 + '<p class="lx-attr"><span id="mpAttr"></span>الخط الأصفر المتقطع = اتجاه مباشر وليس طريقًا. الخريطة للمساعدة فقط؛ البوصلة والسهم يعملان دونها.</p>';
             body.appendChild(host);
@@ -976,7 +988,7 @@
                     case 'sos': if (window.GBS_PLUS) GBS_PLUS.openSos(); break;
                     case 'dests': api().go('dest'); break;
                     case 'more': moreMenu(); break;
-                    case 'xadd': if (lp && window.GBS_PLUS) { GBS_PLUS.addPt({ lat: lp.lat, lng: lp.lng, name: 'نقطة ' + (GBS_PLUS.route().pts.length + 1) }); lp = null; redraw(); } break;
+                    case 'tracks': cfg.tracks = cfg.tracks === false; saveCfg(); redraw(); toast(cfg.tracks ? '🟠 الطرق الترابية تظهر (برتقالي)' : 'الطرق الترابية مخفية'); { var tb = host.querySelector('[data-m="tracks"]'); if (tb) tb.classList.toggle('on', cfg.tracks !== false); } break;
                     case 'past': cfg.past = cfg.past === false; saveCfg(); redraw(); toast(cfg.past ? '👣 آثار رحلاتي تظهر على الخريطة' : 'آثار رحلاتي مخفية'); { var pb = host.querySelector('[data-m="past"]'); if (pb) pb.classList.toggle('on', cfg.past !== false); } break;
                     case 'xsave': if (lp) saveCenter(); break;
                     case 'rdel': if (window.GBS_PLUS) GBS_PLUS.routeClear(true); break;
